@@ -189,11 +189,20 @@ export function InventoryManager({
   const updateUsageDraft = (index: number, patch: Partial<UsageDraft>) =>
     setUsageDrafts((current) => current.map((draft, i) => (i === index ? { ...draft, ...patch } : draft)));
 
-  const addUsageDraft = () =>
-    setUsageDrafts((current) => [
-      ...current,
-      { product_id: '', base: parseQty(form.quantity) > 0 ? form.quantity : '1', count: '' },
-    ]);
+  const addUsageDraft = () => {
+    // Item contado por unidade (lata, garrafa): o normal é cada venda tirar 1.
+    const draft =
+      form.unit === 'un'
+        ? { base: '1', count: '1' }
+        : { base: parseQty(form.quantity) > 0 ? form.quantity : '1', count: '' };
+    setUsageDrafts((current) => [...current, { product_id: '', ...draft }]);
+  };
+
+  /** Nomes dos outros itens que também baixam quando este produto é vendido. */
+  const otherItemsUsing = (productId: string, itemId?: string) =>
+    usages
+      .filter((usage) => usage.product_id === productId && usage.inventory_item_id !== itemId)
+      .flatMap((usage) => items.find((item) => item.id === usage.inventory_item_id && item.is_active)?.name ?? []);
 
   /** Valida as ligações com o cardápio; devolve a mensagem de erro ou as linhas prontas para salvar. */
   const parseUsageDrafts = (): string | Omit<Usage, 'inventory_item_id'>[] => {
@@ -401,10 +410,17 @@ export function InventoryManager({
                 {usages
                   .filter((usage) => usage.inventory_item_id === item.id)
                   .map((usage) => (
-                    <p key={usage.product_id} className="mt-1 text-sm text-neutral-300">
-                      Dá para vender <strong className="text-brand-300">≈ {salesLeft(item.quantity, usage)}</strong> ×{' '}
-                      {productName(usage.product_id)}
-                    </p>
+                    <div key={usage.product_id} className="mt-1">
+                      <p className="text-sm text-neutral-300">
+                        Dá para vender <strong className="text-brand-300">≈ {salesLeft(item.quantity, usage)}</strong> ×{' '}
+                        {productName(usage.product_id)}
+                      </p>
+                      {item.is_active && otherItemsUsing(usage.product_id, item.id).length > 0 && (
+                        <p className="text-xs text-amber-400">
+                          A mesma venda também baixa: {otherItemsUsing(usage.product_id, item.id).join(', ')}
+                        </p>
+                      )}
+                    </div>
                   ))}
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -538,6 +554,12 @@ export function InventoryManager({
                             <Trash2 size={16} />
                           </button>
                         </div>
+                        {otherItemsUsing(draft.product_id, editing?.id).length > 0 && (
+                          <ModalAlert variant="warning" className="mt-2">
+                            Este produto já está ligado a {otherItemsUsing(draft.product_id, editing?.id).join(', ')}. Cada venda
+                            vai baixar todos. Se for outro sabor ou tamanho, use um produto separado no Cardápio.
+                          </ModalAlert>
+                        )}
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-neutral-300">
                           <Input
                             value={draft.base}
