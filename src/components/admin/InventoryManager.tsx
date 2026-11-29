@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { History, Minus, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { History, Minus, PackagePlus, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatQty, salesLeft } from '@/lib/inventory/movements';
 import { formatCurrency, parseDecimal } from '@/lib/utils/format';
@@ -49,7 +49,7 @@ interface Props {
 
 const units = ['un', 'kg', 'g', 'L', 'ml', 'cx', 'pct'];
 const ITEM_COLUMNS = 'id,name,sku,unit,quantity,minimum_quantity,average_cost,location,notes,is_active';
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 15_000;
 
 function parseQty(value: string) {
   const parsed = parseDecimal(value);
@@ -76,6 +76,8 @@ export function InventoryManager({
   const [pendingDelete, setPendingDelete] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const empty = {
     name: '',
@@ -117,18 +119,36 @@ export function InventoryManager({
   // As vendas baixam o estoque no banco: consulta de novo para a tela acompanhar.
   const refreshItems = useCallback(async () => {
     const { data } = await createClient().from('inventory_items').select(ITEM_COLUMNS).eq('store_id', storeId).order('name');
-    if (data) setItems((data as Item[]).map((item) => ({ ...item, quantity: Number(item.quantity) })));
+    if (!data) return false;
+    setItems((data as Item[]).map((item) => ({ ...item, quantity: Number(item.quantity) })));
+    setRefreshedAt(new Date());
+    return true;
   }, [storeId]);
+
+  const refreshNow = async () => {
+    setRefreshing(true);
+    const ok = await refreshItems();
+    setRefreshing(false);
+    if (!ok) showToast('Não foi possível atualizar. Verifique a internet.', 'error');
+  };
 
   useEffect(() => {
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') void refreshItems();
     };
     const interval = setInterval(refreshIfVisible, REFRESH_MS);
+    // No celular, voltar para o app nem sempre dispara "focus".
     window.addEventListener('focus', refreshIfVisible);
+    window.addEventListener('pageshow', refreshIfVisible);
+    window.addEventListener('online', refreshIfVisible);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    refreshIfVisible();
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', refreshIfVisible);
+      window.removeEventListener('pageshow', refreshIfVisible);
+      window.removeEventListener('online', refreshIfVisible);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
     };
   }, [refreshItems]);
 
@@ -350,10 +370,21 @@ export function InventoryManager({
           placeholder="Buscar item no inventário"
           className="sm:max-w-sm"
         />
-        <p className={lowCount ? 'text-sm font-bold text-red-400' : 'text-sm font-semibold text-brand-300'}>
-          {lowCount ? `${lowCount} item(ns) no estoque mínimo` : 'Estoque sem alertas'}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className={lowCount ? 'text-sm font-bold text-red-400' : 'text-sm font-semibold text-brand-300'}>
+            {lowCount ? `${lowCount} item(ns) no estoque mínimo` : 'Estoque sem alertas'}
+          </p>
+          <Button variant="secondary" size="sm" onClick={() => void refreshNow()} disabled={refreshing} className="normal-case">
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : undefined} />
+            Atualizar
+          </Button>
+        </div>
       </div>
+      {refreshedAt && (
+        <p className="mt-2 text-right text-xs text-neutral-500">
+          Atualizado às {refreshedAt.toLocaleTimeString('pt-BR')}
+        </p>
+      )}
 
       <Panel className="mt-5" noPadding bodyClassName="divide-y divide-border">
         {filtered.length ? (
