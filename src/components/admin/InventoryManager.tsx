@@ -103,6 +103,9 @@ export function InventoryManager({
   );
   const lowCount = items.filter((item) => item.is_active && item.quantity <= item.minimum_quantity).length;
 
+  const editorBalance = editing
+    ? items.find((item) => item.id === editing.id)?.quantity ?? editing.quantity
+    : parseQty(form.quantity);
   const historyItem = items.find((item) => item.id === historyId) ?? null;
   const historyRules = useMemo(
     () =>
@@ -460,9 +463,10 @@ export function InventoryManager({
       {editing !== undefined && (
         <Modal
           onClose={() => setEditing(undefined)}
-          title={editing ? 'Editar item' : 'Novo item'}
-          subtitle="Inventário"
-          size="lg"
+          title={editing ? editing.name : 'Novo item'}
+          subtitle={editing ? 'Editar item do inventário' : 'Inventário'}
+          variant="center"
+          size="5xl"
           headerActions={
             editing ? (
               <button
@@ -487,54 +491,62 @@ export function InventoryManager({
             </ModalFooter>
           }
         >
-          <form id="inventory-form" onSubmit={save} className="grid gap-3 sm:grid-cols-2">
-            {formError && <ModalAlert variant="error" className="sm:col-span-2">{formError}</ModalAlert>}
-            <FieldGroup label="Nome">
-              <Input value={form.name} onChange={(e) => updateForm('name', e.target.value)} />
-            </FieldGroup>
-            <FieldGroup label="SKU/código">
-              <Input value={form.sku} onChange={(e) => updateForm('sku', e.target.value)} />
-            </FieldGroup>
-            <FieldGroup label="Unidade">
-              <Select value={form.unit} onChange={(e) => updateForm('unit', e.target.value)}>
-                {units.map((unit) => (
-                  <option key={unit} value={unit}>{unit}</option>
-                ))}
-              </Select>
-            </FieldGroup>
-            <FieldGroup label="Localização">
-              <Input value={form.location} onChange={(e) => updateForm('location', e.target.value)} placeholder="Ex.: Depósito A" />
-            </FieldGroup>
-            <FieldGroup label={editing ? 'Quantidade atual (mude só para corrigir)' : 'Quantidade inicial'}>
-              <Input value={form.quantity} onChange={(e) => updateForm('quantity', e.target.value)} inputMode="decimal" />
-            </FieldGroup>
-            <FieldGroup label="Estoque mínimo">
-              <Input value={form.minimum_quantity} onChange={(e) => updateForm('minimum_quantity', e.target.value)} inputMode="decimal" />
-            </FieldGroup>
-            <FieldGroup label="Custo médio">
-              <Input value={form.average_cost} onChange={(e) => updateForm('average_cost', e.target.value)} inputMode="decimal" />
-            </FieldGroup>
-            <label className="flex items-center gap-2 pt-6 text-sm">
-              <input type="checkbox" checked={form.is_active} onChange={(e) => updateForm('is_active', e.target.checked)} />
-              Item ativo
-            </label>
-            <FieldGroup label="Observações" className="sm:col-span-2">
-              <Textarea value={form.notes} onChange={(e) => updateForm('notes', e.target.value)} rows={3} />
-            </FieldGroup>
+          <form id="inventory-form" onSubmit={save} className="grid items-start gap-5 lg:grid-cols-2">
+            {formError && <ModalAlert variant="error" className="lg:col-span-2">{formError}</ModalAlert>}
+            <ModalSection title="Dados do item">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FieldGroup label="Nome">
+                  <Input value={form.name} onChange={(e) => updateForm('name', e.target.value)} />
+                </FieldGroup>
+                <FieldGroup label="SKU/código">
+                  <Input value={form.sku} onChange={(e) => updateForm('sku', e.target.value)} />
+                </FieldGroup>
+                <FieldGroup label="Unidade">
+                  <Select value={form.unit} onChange={(e) => updateForm('unit', e.target.value)}>
+                    {units.map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
+                  </Select>
+                </FieldGroup>
+                <FieldGroup label="Localização">
+                  <Input value={form.location} onChange={(e) => updateForm('location', e.target.value)} placeholder="Ex.: Depósito A" />
+                </FieldGroup>
+                <FieldGroup label={editing ? 'Quantidade atual (mude só para corrigir)' : 'Quantidade inicial'}>
+                  <Input value={form.quantity} onChange={(e) => updateForm('quantity', e.target.value)} inputMode="decimal" />
+                </FieldGroup>
+                <FieldGroup label="Estoque mínimo">
+                  <Input value={form.minimum_quantity} onChange={(e) => updateForm('minimum_quantity', e.target.value)} inputMode="decimal" />
+                </FieldGroup>
+                <FieldGroup label="Custo médio">
+                  <Input value={form.average_cost} onChange={(e) => updateForm('average_cost', e.target.value)} inputMode="decimal" />
+                </FieldGroup>
+                <label className="flex items-center gap-2 pt-6 text-sm">
+                  <input type="checkbox" checked={form.is_active} onChange={(e) => updateForm('is_active', e.target.checked)} />
+                  Item ativo
+                </label>
+                <FieldGroup label="Observações" className="sm:col-span-2">
+                  <Textarea value={form.notes} onChange={(e) => updateForm('notes', e.target.value)} rows={3} />
+                </FieldGroup>
+              </div>
+            </ModalSection>
 
-            <div className="rounded-2xl border border-border bg-neutral-900 p-4 sm:col-span-2">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-neutral-400">Baixa automática nas vendas</p>
+            <ModalSection title="Baixa automática nas vendas">
+              <div className="mb-4 flex items-baseline justify-between gap-3 rounded-xl bg-brand-400/10 px-4 py-3">
+                <span className="text-sm text-neutral-300">{editing ? 'Saldo atual' : 'Estoque inicial'}</span>
+                <strong className="text-xl tabular-nums text-brand-300">{formatQty(editorBalance)} {editing?.unit ?? form.unit}</strong>
+              </div>
               {usageEnabled ? (
                 <>
                   <p className="mt-1 text-xs text-neutral-500">
-                    Ligue este item aos produtos do cardápio que gastam ele. A cada venda o estoque baixa sozinho. Ex.: barril
-                    de chope: 30 L rendem 90 canecas.
+                    O rendimento é uma regra fixa. Se 60 garrafas rendem 60 vendas, cada venda desconta 1 garrafa do saldo.
                   </p>
                   <div className="mt-3 space-y-3">
                     {usageDrafts.map((draft, index) => (
                       <div key={index} className="rounded-xl border border-border p-3">
+                        <label className="mb-1 block text-sm font-medium" htmlFor={`usage-product-${index}`}>Produto vendido</label>
                         <div className="flex items-center gap-2">
                           <Select
+                            id={`usage-product-${index}`}
                             value={draft.product_id}
                             onChange={(e) => updateUsageDraft(index, { product_id: e.target.value })}
                             aria-label="Produto do cardápio"
@@ -560,33 +572,28 @@ export function InventoryManager({
                             vai baixar todos. Se for outro sabor ou tamanho, use um produto separado no Cardápio.
                           </ModalAlert>
                         )}
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-neutral-300">
-                          <Input
-                            value={draft.base}
-                            onChange={(e) => updateUsageDraft(index, { base: e.target.value })}
-                            inputMode="decimal"
-                            aria-label={`Quantidade em ${form.unit}`}
-                            className="w-20"
-                          />
-                          <span>{form.unit} rendem</span>
-                          <Input
-                            value={draft.count}
-                            onChange={(e) => updateUsageDraft(index, { count: e.target.value })}
-                            inputMode="decimal"
-                            placeholder="90"
-                            aria-label="Quantidade de vendas"
-                            className="w-20"
-                          />
-                          <span>vendas</span>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                          <label className="text-sm text-neutral-300">
+                            Quantidade ({form.unit})
+                            <Input className="mt-1" value={draft.base} inputMode="decimal"
+                              onChange={(e) => updateUsageDraft(index, { base: e.target.value })} />
+                          </label>
+                          <label className="text-sm text-neutral-300">
+                            Rende quantas vendas?
+                            <Input className="mt-1" value={draft.count} inputMode="decimal"
+                              onChange={(e) => updateUsageDraft(index, { count: e.target.value })} />
+                          </label>
                         </div>
                         {parseQty(draft.base) > 0 && parseQty(draft.count) > 0 && (
-                          <p className="mt-2 text-xs text-neutral-400">
-                            Cada venda tira{' '}
-                            <strong className="text-brand-300">
-                              {formatQty(parseQty(draft.base) / parseQty(draft.count))} {form.unit}
-                            </strong>{' '}
-                            do estoque.
-                          </p>
+                          <div className="mt-4 space-y-1 border-t border-border pt-3 text-sm text-neutral-300">
+                            <p>Cada venda desconta <strong>{formatQty(parseQty(draft.base) / parseQty(draft.count))} {form.unit}</strong>.</p>
+                            <p>Com esse saldo e rendimento, dá para vender{' '}
+                              <strong className="text-brand-300">≈ {formatQty(salesLeft(editorBalance, {
+                                base_quantity: parseQty(draft.base),
+                                sales_count: parseQty(draft.count),
+                              }))}</strong>.
+                            </p>
+                          </div>
                         )}
                       </div>
                     ))}
@@ -601,7 +608,7 @@ export function InventoryManager({
                   Execute <code>supabase/migration_inventory_sales_usage.sql</code> para ativar a baixa automática.
                 </p>
               )}
-            </div>
+            </ModalSection>
           </form>
         </Modal>
       )}

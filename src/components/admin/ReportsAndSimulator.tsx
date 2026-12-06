@@ -206,6 +206,51 @@ function DreRow({
   );
 }
 
+function ProfitEstimate({ salesProfit, paidExpenses }: { salesProfit: number; paidExpenses: number }) {
+  const [draft, setDraft] = useState('');
+  const expenses = draft.trim() ? parseDecimal(draft) : paidExpenses;
+  const valid = Number.isFinite(expenses) && expenses >= 0;
+  const estimate = salesProfit - expenses;
+
+  return (
+    <Panel className="mt-6" title="Estimativa de lucro" eyebrow="Simulação do período">
+      <div className="grid items-start gap-5 md:grid-cols-2">
+        <div>
+          <label htmlFor="estimated-expenses" className="text-sm font-semibold text-ink">
+            Despesas operacionais estimadas (R$)
+          </label>
+          <Input
+            id="estimated-expenses"
+            className="mt-2"
+            inputMode="decimal"
+            placeholder={paidExpenses.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            aria-invalid={!valid}
+            aria-describedby="estimate-help"
+          />
+          <p id="estimate-help" className="mt-2 text-xs leading-relaxed text-neutral-400">
+            O cálculo começa com {formatCurrency(paidExpenses)} em despesas pagas. Para simular, informe o total
+            que deveria entrar no período, incluindo despesas que faltaram. Exclua compras de estoque cujo custo
+            já foi descontado nas vendas.
+          </p>
+          {!valid && <p role="alert" className="mt-2 text-sm text-red-400">Informe um valor igual ou maior que zero.</p>}
+        </div>
+        <div className="rounded-xl border border-border bg-black/30 p-4" aria-live="polite">
+          <p className="text-sm text-neutral-400">Lucro líquido estimado</p>
+          <p className={cn('mt-1 text-2xl font-bold tabular-nums', valid && estimate < 0 ? 'text-red-400' : 'text-ink')}>
+            {valid ? formatCurrency(estimate) : '—'}
+          </p>
+          {valid && <p className="mt-1 text-sm text-neutral-400">
+            {formatCurrency(salesProfit)} de lucro das vendas menos {formatCurrency(expenses)} de despesas.
+          </p>}
+          <p className="mt-2 text-xs text-neutral-400">A estimativa usa os custos, taxas e impostos registrados nas vendas.</p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 function exportReportCsv(params: {
   period: Period;
   selectedDate: string;
@@ -560,6 +605,12 @@ export function ReportsAndSimulator({
               Margem líquida: {metrics.margin.toFixed(1)}%
             </span>
           </div>
+
+          <ProfitEstimate
+            key={period === 'day' ? selectedDate : period}
+            salesProfit={metrics.salesProfit}
+            paidExpenses={metrics.operationalExpenses}
+          />
 
           <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
             <Panel eyebrow="Evolução" title={`Faturamento x lucro · ${periodLabel(period, selectedDate)}`}>

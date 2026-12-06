@@ -180,17 +180,17 @@ function formatCustomer(payload) {
   const t = new Ticket();
 
   t.center().bold(true).size('tall').text(payload.store_name || 'Boteco Kabanas Beer');
-  t.size('normal').bold(false).left();
+  t.size('normal').left();
   t.text(LINE);
 
-  t.bold(true).text(payload.tab || 'Comanda').bold(false);
+  t.text(payload.tab || 'Comanda');
   if (payload.customer) t.text(`Cliente: ${payload.customer}`);
   if (payload.waiter) t.text(`Garçom: ${payload.waiter}`);
   if (payload.guest_count) t.text(`Pessoas: ${payload.guest_count}`);
   t.text(LINE);
 
   for (const item of payload.items || []) {
-    t.bold(true).textWrapped(`${item.quantity}x ${item.name}`, '   ').bold(false);
+    t.textWrapped(`${item.quantity}x ${item.name}`, '   ');
     t.text(row(`   ${money(item.unit_price)} un`, money(item.total)));
     if (item.notes) t.textWrapped(`>> ${item.notes}`, '   ');
   }
@@ -202,8 +202,8 @@ function formatCustomer(payload) {
   }
   if (payload.cover_charge) t.text(row('Couvert', money(payload.cover_charge)));
   if (payload.discount) t.text(row('Desconto', money(payload.discount)));
-  t.bold(true).size('tall').text(row('TOTAL', money(payload.total)));
-  t.size('normal').bold(false);
+  t.size('tall').text(row('TOTAL', money(payload.total)));
+  t.size('normal');
 
   if (payload.payments?.length) {
     t.blank();
@@ -216,7 +216,7 @@ function formatCustomer(payload) {
 
   t.text(LINE);
   t.center().text(new Date().toLocaleString('pt-BR')).left();
-  t.blank(3).cut();
+  t.bold(false).blank(3).cut();
   return t.build();
 }
 
