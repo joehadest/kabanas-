@@ -4,9 +4,9 @@ import { cn } from '@/lib/utils';
 
 export function PageContainer({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <main className={cn('mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8', className)}>
+    <div className={cn('mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8', className)}>
       {children}
-    </main>
+    </div>
   );
 }
 
@@ -53,7 +53,7 @@ export function StatCard({ label, value, icon, tone = 'default', className }: St
   return (
     <div
       className={cn(
-        'group rounded-2xl border border-border bg-surface-elevated p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-400/30 hover:shadow-glow',
+        'group min-w-0 rounded-2xl border border-border bg-surface-elevated p-4 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-400/30 hover:shadow-glow sm:p-5',
         className
       )}
     >
@@ -62,8 +62,10 @@ export function StatCard({ label, value, icon, tone = 'default', className }: St
           {icon}
         </div>
       )}
-      <p className="mt-4 text-[10px] font-bold uppercase tracking-wider text-neutral-500">{label}</p>
-      <p className="mt-1 font-serif text-2xl font-bold text-ink sm:text-3xl">{value}</p>
+      <p className="mt-3.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500 sm:mt-4">{label}</p>
+      <p className="mt-1 font-serif text-lg font-bold leading-tight tabular-nums text-ink sm:text-xl 2xl:text-2xl break-words">
+        {value}
+      </p>
     </div>
   );
 }
@@ -80,16 +82,16 @@ interface PanelProps {
 
 export function Panel({ title, eyebrow, action, children, className, bodyClassName, noPadding }: PanelProps) {
   return (
-    <section className={cn('overflow-hidden rounded-2xl border border-border bg-surface-elevated shadow-card', className)}>
+    <section className={cn('min-w-0 overflow-hidden rounded-2xl border border-border bg-surface-elevated shadow-card', className)}>
       {(title || action) && (
-        <div className="flex items-start justify-between gap-4 border-b border-border bg-black/40 px-5 py-4">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-black/40 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="min-w-0 flex-1">
             {eyebrow && (
               <p className="text-[10px] font-bold uppercase tracking-wider text-brand-300">{eyebrow}</p>
             )}
             {title && <h2 className={cn('font-serif font-bold text-ink', eyebrow ? 'mt-1 text-lg' : 'text-lg')}>{title}</h2>}
           </div>
-          {action}
+          {action && <div className="shrink-0">{action}</div>}
         </div>
       )}
       <div className={cn(!noPadding && 'p-5', bodyClassName)}>{children}</div>

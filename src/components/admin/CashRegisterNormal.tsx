@@ -47,7 +47,10 @@ type SessionTabPayment = {
   amount: number;
   created_at: string;
   payment_methods: { name: string } | { name: string }[] | null;
-  tabs: { identifier: string | null; status: string } | { identifier: string | null; status: string }[] | null;
+  tabs:
+    | { id?: string; identifier: string | null; status: string; closed_at?: string | null }
+    | { id?: string; identifier: string | null; status: string; closed_at?: string | null }[]
+    | null;
 };
 
 type Session = {
@@ -72,13 +75,39 @@ function openTabPayments(session: Session): SessionTabPayment[] {
   });
 }
 
-function closedTabPaymentsForSale(session: Session, saleNotes: string | null): SessionTabPayment[] {
-  const label = saleNotes?.startsWith('Comanda') ? tableDisplayLabel(saleNotes) : null;
+function closedTabPaymentsForSale(session: Session, sale: SessionSale): SessionTabPayment[] {
+  const label = sale.notes?.startsWith('Comanda') ? tableDisplayLabel(sale.notes) : null;
   if (!label) return [];
-  return (session.tab_payments ?? []).filter((payment) => {
+  const candidates = (session.tab_payments ?? []).filter((payment) => {
     const tab = relationOne(payment.tabs);
     return tab?.status === 'closed' && tableDisplayLabel(tab.identifier) === label;
   });
+  if (!candidates.length) return [];
+
+  // Agrupa por comanda (tab.id) e escolhe apenas a comanda fechada mais próxima do horário da venda.
+  const saleTime = new Date(sale.occurred_at).getTime();
+  const byTab = new Map<string, { payments: SessionTabPayment[]; refTime: number }>();
+  for (const payment of candidates) {
+    const tab = relationOne(payment.tabs);
+    const key = tab?.id ?? payment.id;
+    const refTime = new Date(tab?.closed_at || payment.created_at).getTime();
+    const existing = byTab.get(key);
+    if (existing) {
+      existing.payments.push(payment);
+      existing.refTime = Math.max(existing.refTime, refTime);
+    } else {
+      byTab.set(key, { payments: [payment], refTime });
+    }
+  }
+
+  let best: { payments: SessionTabPayment[]; diff: number } | null = null;
+  for (const entry of byTab.values()) {
+    const diff = Math.abs(saleTime - entry.refTime);
+    if (!best || diff < best.diff) {
+      best = { payments: entry.payments, diff };
+    }
+  }
+  return best?.payments ?? [];
 }
 
 function sessionLinks(session: Session) {
@@ -120,7 +149,7 @@ function buildActivity(session: Session): ActivityItem[] {
   const items: ActivityItem[] = [];
 
   for (const sale of session.sales ?? []) {
-    const relatedPayments = closedTabPaymentsForSale(session, sale.notes);
+    const relatedPayments = closedTabPaymentsForSale(session, sale);
     const paymentNames = relatedPayments
       .map((payment) => relationOne(payment.payment_methods)?.name)
       .filter(Boolean);
@@ -214,10 +243,10 @@ function CashNoteCounter({
           return (
             <div
               key={denomination}
-              className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl border border-brand-400/30 bg-surface-elevated px-3 py-2.5 sm:grid-cols-[7rem_auto_1fr] sm:gap-3"
+              className="grid grid-cols-[minmax(4.25rem,1fr)_auto_minmax(4.75rem,1fr)] items-center gap-2 rounded-xl border border-brand-400/30 bg-surface-elevated px-2.5 py-2.5 sm:grid-cols-[7rem_auto_1fr] sm:gap-3 sm:px-3"
             >
-              <div>
-                <p className="text-sm font-bold text-ink">{denominationLabel(denomination)}</p>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold tabular-nums text-ink">{denominationLabel(denomination)}</p>
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
                   {denomination >= 2 ? 'Cédula' : 'Moeda'}
                 </p>
@@ -228,7 +257,7 @@ function CashNoteCounter({
                   onClick={() => adjustCount(denomination, -1)}
                   disabled={qty <= 0}
                   aria-label={`Diminuir 1 ${denominationLabel(denomination)}`}
-                  className="flex h-10 w-9 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-neutral-900 text-neutral-300 transition-colors hover:border-brand-400 hover:text-brand-300 disabled:pointer-events-none disabled:opacity-40"
+                  className="flex h-10 w-8 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-neutral-900 text-neutral-300 transition-colors hover:border-brand-400 hover:text-brand-300 disabled:pointer-events-none disabled:opacity-40 sm:w-9"
                 >
                   <Minus size={15} />
                 </button>
@@ -238,22 +267,22 @@ function CashNoteCounter({
                   inputMode="numeric"
                   placeholder="0"
                   aria-label={`Quantidade de ${denominationLabel(denomination)}`}
-                  className="h-10 w-12 shrink-0 px-1 text-center font-semibold sm:w-14"
+                  className="h-10 w-11 shrink-0 px-1 text-center font-semibold tabular-nums sm:w-14"
                 />
                 <button
                   type="button"
                   onClick={() => adjustCount(denomination, 1)}
                   aria-label={`Adicionar 1 ${denominationLabel(denomination)}`}
-                  className="flex h-10 w-9 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-neutral-900 text-neutral-300 transition-colors hover:border-brand-400 hover:text-brand-300"
+                  className="flex h-10 w-8 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-neutral-900 text-neutral-300 transition-colors hover:border-brand-400 hover:text-brand-300 sm:w-9"
                 >
                   <Plus size={15} />
                 </button>
               </div>
-              <div className="text-right">
-                <p className="text-[10px] text-neutral-500">
+              <div className="min-w-0 text-right">
+                <p className="truncate text-[10px] tabular-nums text-neutral-500">
                   {qty} × {formatCurrency(denomination)}
                 </p>
-                <p className={clsx('text-sm font-bold', lineTotal > 0 ? 'text-brand-300' : 'text-neutral-400')}>
+                <p className={clsx('truncate text-sm font-bold tabular-nums', lineTotal > 0 ? 'text-brand-300' : 'text-neutral-400')}>
                   {formatCurrency(lineTotal)}
                 </p>
               </div>
@@ -303,6 +332,9 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [closing, setClosing] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [savingMovement, setSavingMovement] = useState(false);
+  const [removingHistory, setRemovingHistory] = useState(false);
+  const [cancellingOpening, setCancellingOpening] = useState(false);
 
   const [openModal, setOpenModal] = useState(false);
   const [movementModal, setMovementModal] = useState(false);
@@ -383,13 +415,14 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
 
   const registerMovement = async (event: FormEvent) => {
     event.preventDefault();
-    if (!active) return;
+    if (!active || savingMovement) return;
     const amount = parseAmount(movementAmount);
     if (amount <= 0 || !reason.trim()) {
       showToast('Informe valor e motivo da movimentação.', 'error');
       return;
     }
 
+    setSavingMovement(true);
     const { data, error } = await createClient()
       .from('cash_movements')
       .insert({
@@ -401,6 +434,7 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
       })
       .select('movement_type,amount,reason,created_at')
       .single();
+    setSavingMovement(false);
 
     if (error || !data) {
       showToast(error?.message || 'Não foi possível registrar a movimentação.', 'error');
@@ -472,12 +506,14 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
 
   const removeFromHistory = async (event: FormEvent) => {
     event.preventDefault();
-    if (!removeTarget || !removeReason.trim()) return;
+    if (!removeTarget || !removeReason.trim() || removingHistory) return;
 
+    setRemovingHistory(true);
     const { error } = await createClient().rpc('void_cash_session', {
       session_id: removeTarget.id,
       correction_reason: removeReason.trim(),
     });
+    setRemovingHistory(false);
 
     if (error) {
       showToast(error.message, 'error');
@@ -491,7 +527,7 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
   };
 
   const cancelAccidentalOpening = async () => {
-    if (!active) return;
+    if (!active || cancellingOpening) return;
 
     const block = voidBlockReason(active);
     if (block) {
@@ -500,10 +536,12 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
       return;
     }
 
+    setCancellingOpening(true);
     const { error } = await createClient().rpc('void_cash_session', {
       session_id: active.id,
       correction_reason: 'Abertura feita por engano',
     });
+    setCancellingOpening(false);
 
     if (error) {
       showToast(error.message, 'error');
@@ -545,7 +583,7 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
   const removeLinkedSale = async (sessionId: string, saleId: string) => {
     const session = sessions.find((item) => item.id === sessionId);
     const sale = session?.sales?.find((item) => item.id === saleId);
-    const relatedPayments = session && sale ? closedTabPaymentsForSale(session, sale.notes) : [];
+    const relatedPayments = session && sale ? closedTabPaymentsForSale(session, sale) : [];
 
     setRemovingLinkId(saleId);
     const { error } = await createClient().from('sales').delete().eq('id', saleId);
@@ -779,7 +817,7 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
             />
           </div>
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+          <div className="mt-6 grid gap-6 xl:grid-cols-[1.05fr_0.95fr] xl:items-start">
             <Panel
               eyebrow="Turno em operação"
               title={active.terminal_name}
@@ -867,7 +905,7 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
         />
 
         {visibleHistory.length ? (
-          <div className="divide-y divide-border rounded-2xl border border-border bg-surface-elevated">
+          <div className="max-h-[min(56dvh,480px)] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-2xl border border-border bg-surface-elevated [-webkit-overflow-scrolling:touch]">
             {visibleHistory.map((session) => (
               <div
                 key={session.id}
@@ -965,8 +1003,8 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
         )}
 
         <ShowMoreToggle
-          hiddenCount={hiddenHistoryCount}
-          showingAll={showAllHistory || !!normalizedHistorySearch}
+          hiddenCount={normalizedHistorySearch ? 0 : hiddenHistoryCount}
+          showingAll={showAllHistory}
           onToggle={() => setShowAllHistory((value) => !value)}
           className="mt-3"
         />
@@ -1024,9 +1062,9 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
               <Button variant="secondary" size="md" onClick={() => setMovementModal(false)} className="normal-case">
                 Cancelar
               </Button>
-              <Button variant="primary" size="md" type="submit" form="movement-form" className="normal-case">
+              <Button variant="primary" size="md" type="submit" form="movement-form" disabled={savingMovement} className="normal-case">
                 {movementType === 'cash_out' ? <MinusCircle size={16} /> : <PlusCircle size={16} />}
-                Registrar
+                {savingMovement ? 'Registrando...' : 'Registrar'}
               </Button>
             </ModalFooter>
           }
@@ -1071,8 +1109,8 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
               <Button variant="secondary" size="md" onClick={() => setRemoveTarget(null)} className="normal-case">
                 Cancelar
               </Button>
-              <Button variant="primary" size="md" type="submit" form="remove-form" className="normal-case">
-                Confirmar remoção
+              <Button variant="primary" size="md" type="submit" form="remove-form" disabled={removingHistory} className="normal-case">
+                {removingHistory ? 'Removendo...' : 'Confirmar remoção'}
               </Button>
             </ModalFooter>
           }
@@ -1107,10 +1145,10 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
                 variant="outline"
                 size="md"
                 onClick={cancelAccidentalOpening}
-                disabled={!!activeVoidBlock}
+                disabled={!!activeVoidBlock || cancellingOpening}
                 className="normal-case border-red-500/30 text-red-400 hover:border-red-500/50 hover:bg-red-500/10 disabled:opacity-40"
               >
-                Cancelar abertura
+                {cancellingOpening ? 'Cancelando...' : 'Cancelar abertura'}
               </Button>
             </ModalFooter>
           }
@@ -1203,13 +1241,15 @@ export function CashRegisterNormal({ storeId, operatorId, sessions: initialSessi
             : 'Remover este pagamento de comanda?'
         }
         confirmLabel="Remover"
+        confirming={removingLinkId !== null}
         destructive
         onCancel={() => setPendingLinkedRemoval(null)}
-        onConfirm={() => {
-          if (pendingLinkedRemoval?.type === 'payment') {
-            void removeLinkedTabPayment(pendingLinkedRemoval.sessionId, pendingLinkedRemoval.paymentId);
-          } else if (pendingLinkedRemoval?.type === 'sale') {
-            void removeLinkedSale(pendingLinkedRemoval.sessionId, pendingLinkedRemoval.saleId);
+        onConfirm={async () => {
+          if (!pendingLinkedRemoval) return;
+          if (pendingLinkedRemoval.type === 'payment') {
+            await removeLinkedTabPayment(pendingLinkedRemoval.sessionId, pendingLinkedRemoval.paymentId);
+          } else {
+            await removeLinkedSale(pendingLinkedRemoval.sessionId, pendingLinkedRemoval.saleId);
           }
           setPendingLinkedRemoval(null);
         }}

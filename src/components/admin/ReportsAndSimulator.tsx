@@ -296,13 +296,17 @@ function exportReportCsv(params: {
     ),
   ];
 
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = `relatorio-kabanas-${period === 'day' ? selectedDate : period}.csv`;
   link.click();
-  URL.revokeObjectURL(url);
+  if (typeof setTimeout === 'function') {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } else {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function ReportsAndSimulator({
@@ -319,6 +323,7 @@ export function ReportsAndSimulator({
   const [cost, setCost] = useState('40');
   const [tax, setTax] = useState(String(defaultTaxRate || 6));
   const [fee, setFee] = useState(payments[0]?.fee_rate.toString() || '0');
+  const [selectedPaymentName, setSelectedPaymentName] = useState<string | null>(payments[0]?.name ?? null);
 
   const filteredSales = useMemo(
     () => filterByPeriod(sales, (sale) => new Date(sale.occurred_at), period, selectedDate),
@@ -612,7 +617,7 @@ export function ReportsAndSimulator({
             paidExpenses={metrics.operationalExpenses}
           />
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
+          <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_0.65fr] xl:items-start">
             <Panel eyebrow="Evolução" title={`Faturamento x lucro · ${periodLabel(period, selectedDate)}`}>
               <div className="h-72 w-full min-w-0">
                 {chartData.some((point) => point.faturamento > 0 || point.lucro > 0) ? (
@@ -679,11 +684,11 @@ export function ReportsAndSimulator({
             </Panel>
           </div>
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="mt-6 grid gap-6 lg:grid-cols-2 lg:items-start">
             <Panel eyebrow="Despesas" title="Por categoria" noPadding>
               {expensesByCategory.length ? (
                 <div className="grid gap-5 p-5 lg:grid-cols-[0.9fr_1.1fr]">
-                  <div className="h-52">
+                  <div className="h-52 min-w-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -710,7 +715,7 @@ export function ReportsAndSimulator({
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="space-y-2">
+                  <div className="max-h-52 space-y-2 overflow-y-auto overscroll-y-contain pr-1">
                     {expensesByCategory.map((item, index) => (
                       <div key={item.name} className="flex items-center justify-between gap-3 text-sm">
                         <div className="flex min-w-0 items-center gap-2">
@@ -720,7 +725,7 @@ export function ReportsAndSimulator({
                           />
                           <span className="truncate text-neutral-300">{item.name}</span>
                         </div>
-                        <strong className="shrink-0 text-red-400">{formatCurrency(item.value)}</strong>
+                        <strong className="shrink-0 tabular-nums text-red-400">{formatCurrency(item.value)}</strong>
                       </div>
                     ))}
                   </div>
@@ -730,10 +735,21 @@ export function ReportsAndSimulator({
               )}
             </Panel>
 
-            <Panel eyebrow="Movimentação" title="Despesas do período" noPadding>
+            <Panel
+              eyebrow="Movimentação"
+              title="Despesas do período"
+              action={
+                filteredExpenses.length > 0 ? (
+                  <span className="text-xs font-medium text-neutral-400">
+                    {expensesList.visible.length} de {filteredExpenses.length}
+                  </span>
+                ) : undefined
+              }
+              noPadding
+            >
               {filteredExpenses.length ? (
                 <>
-                  <div className="divide-y divide-border">
+                  <div className="max-h-[min(52dvh,420px)] divide-y divide-border overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch]">
                     {expensesList.visible.map((expense, index) => (
                       <div key={`${expense.description}-${index}`} className="flex items-center justify-between gap-4 px-5 py-3.5">
                         <div className="min-w-0">
@@ -743,16 +759,19 @@ export function ReportsAndSimulator({
                             {!expense.paid_at && ' · pendente'}
                           </p>
                         </div>
-                        <strong className="shrink-0 text-sm text-red-400">{formatCurrency(expense.amount)}</strong>
+                        <strong className="shrink-0 tabular-nums text-sm text-red-400">{formatCurrency(expense.amount)}</strong>
                       </div>
                     ))}
                   </div>
-                  <ShowMoreToggle
-                    hiddenCount={expensesList.hiddenCount}
-                    showingAll={expensesList.showAll}
-                    onToggle={expensesList.toggle}
-                    className="mx-5 mb-4"
-                  />
+                  {expensesList.hiddenCount > 0 && (
+                    <div className="border-t border-border bg-black/20 p-3 sm:px-4">
+                      <ShowMoreToggle
+                        hiddenCount={expensesList.hiddenCount}
+                        showingAll={expensesList.showAll}
+                        onToggle={expensesList.toggle}
+                      />
+                    </div>
+                  )}
                 </>
               ) : (
                 <EmptyState message="Nenhuma despesa no período." />
@@ -760,12 +779,25 @@ export function ReportsAndSimulator({
             </Panel>
           </div>
 
-          <Panel className="mt-6" eyebrow="Vendas" title="Últimas vendas do período" noPadding>
+          <Panel
+            className="mt-6"
+            eyebrow="Vendas"
+            title="Últimas vendas do período"
+            action={
+              recentSales.length > 0 ? (
+                <span className="text-xs font-medium text-neutral-400">
+                  {recentSalesList.visible.length} de {recentSales.length}
+                  {filteredSales.length > recentSales.length ? ` (${filteredSales.length} no total)` : ''}
+                </span>
+              ) : undefined
+            }
+            noPadding
+          >
             {recentSales.length ? (
               <>
-                <div className="overflow-x-auto">
+                <div className="max-h-[min(52dvh,420px)] overflow-auto overscroll-y-contain [-webkit-overflow-scrolling:touch]">
                   <table className="min-w-full text-sm">
-                    <thead>
+                    <thead className="sticky top-0 z-10 bg-surface-elevated">
                       <tr className="border-b border-border text-left text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                         <th className="px-5 py-3">Data</th>
                         <th className="px-5 py-3">Receita</th>
@@ -776,7 +808,7 @@ export function ReportsAndSimulator({
                     <tbody className="divide-y divide-border">
                       {recentSalesList.visible.map((sale, index) => (
                         <tr key={sale.id ?? `${sale.occurred_at}-${index}`} className="hover:bg-white/[0.03]">
-                          <td className="px-5 py-3 text-neutral-300">
+                          <td className="whitespace-nowrap px-5 py-3 text-neutral-300">
                             {new Date(sale.occurred_at).toLocaleString('pt-BR', {
                               day: '2-digit',
                               month: '2-digit',
@@ -784,11 +816,11 @@ export function ReportsAndSimulator({
                               minute: '2-digit',
                             })}
                           </td>
-                          <td className="px-5 py-3 font-medium text-ink">{formatCurrency(sale.total_amount)}</td>
-                          <td className="px-5 py-3 text-red-400">
+                          <td className="whitespace-nowrap px-5 py-3 font-medium tabular-nums text-ink">{formatCurrency(sale.total_amount)}</td>
+                          <td className="whitespace-nowrap px-5 py-3 tabular-nums text-red-400">
                             {formatCurrency(Number(sale.total_cost) + Number(sale.payment_fee) + Number(sale.tax_amount))}
                           </td>
-                          <td className={cn('px-5 py-3 font-semibold', sale.net_profit >= 0 ? 'text-brand-300' : 'text-red-400')}>
+                          <td className={cn('whitespace-nowrap px-5 py-3 font-semibold tabular-nums', sale.net_profit >= 0 ? 'text-brand-300' : 'text-red-400')}>
                             {formatCurrency(sale.net_profit)}
                           </td>
                         </tr>
@@ -796,12 +828,15 @@ export function ReportsAndSimulator({
                     </tbody>
                   </table>
                 </div>
-                <ShowMoreToggle
-                  hiddenCount={recentSalesList.hiddenCount}
-                  showingAll={recentSalesList.showAll}
-                  onToggle={recentSalesList.toggle}
-                  className="mx-5 mb-4"
-                />
+                {recentSalesList.hiddenCount > 0 && (
+                  <div className="border-t border-border bg-black/20 p-3 sm:px-4">
+                    <ShowMoreToggle
+                      hiddenCount={recentSalesList.hiddenCount}
+                      showingAll={recentSalesList.showAll}
+                      onToggle={recentSalesList.toggle}
+                    />
+                  </div>
+                )}
               </>
             ) : (
               <EmptyState message="Nenhuma venda no período." />
@@ -828,7 +863,15 @@ export function ReportsAndSimulator({
               <Input value={tax} onChange={(e) => setTax(e.target.value)} inputMode="decimal" placeholder="6" />
             </FieldGroup>
             <FieldGroup label="Taxa pagamento (%)">
-              <Input value={fee} onChange={(e) => setFee(e.target.value)} inputMode="decimal" placeholder="0" />
+              <Input
+                value={fee}
+                onChange={(e) => {
+                  setFee(e.target.value);
+                  setSelectedPaymentName(null);
+                }}
+                inputMode="decimal"
+                placeholder="0"
+              />
             </FieldGroup>
           </div>
 
@@ -866,26 +909,34 @@ export function ReportsAndSimulator({
               Compare formas de pagamento
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {paymentComparison.map((payment) => (
-                <button
-                  key={payment.name}
-                  type="button"
-                  onClick={() => setFee(String(payment.fee_rate))}
-                  className={cn(
-                    'rounded-xl border px-4 py-3 text-left transition-colors',
-                    parseDecimal(fee) === payment.fee_rate
-                      ? 'border-brand-400 bg-brand-400/10'
-                      : 'border-border hover:border-brand-400/40'
-                  )}
-                >
-                  <p className="text-sm font-semibold text-ink">{payment.name}</p>
-                  <p className="mt-1 text-xs text-neutral-500">Taxa: {payment.fee_rate}%</p>
-                  <p className={cn('mt-2 font-serif text-lg font-bold', payment.profit >= 0 ? 'text-brand-300' : 'text-red-400')}>
-                    {formatCurrency(payment.profit)}
-                  </p>
-                  <p className="text-xs text-neutral-500">Margem {payment.margin.toFixed(1)}%</p>
-                </button>
-              ))}
+              {paymentComparison.map((payment, index) => {
+                const isSelected = selectedPaymentName
+                  ? selectedPaymentName === payment.name
+                  : parseDecimal(fee) === payment.fee_rate;
+                return (
+                  <button
+                    key={`${payment.name}-${index}`}
+                    type="button"
+                    onClick={() => {
+                      setFee(String(payment.fee_rate));
+                      setSelectedPaymentName(payment.name);
+                    }}
+                    className={cn(
+                      'rounded-xl border px-4 py-3 text-left transition-colors',
+                      isSelected
+                        ? 'border-brand-400 bg-brand-400/10'
+                        : 'border-border hover:border-brand-400/40'
+                    )}
+                  >
+                    <p className="text-sm font-semibold text-ink">{payment.name}</p>
+                    <p className="mt-1 text-xs text-neutral-500">Taxa: {payment.fee_rate}%</p>
+                    <p className={cn('mt-2 font-serif text-lg font-bold tabular-nums', payment.profit >= 0 ? 'text-brand-300' : 'text-red-400')}>
+                      {formatCurrency(payment.profit)}
+                    </p>
+                    <p className="text-xs text-neutral-500">Margem {payment.margin.toFixed(1)}%</p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

@@ -53,7 +53,7 @@ export function RestaurantSalesHistory({
     >
       {sales.length ? (
         <>
-          <div className="divide-y divide-border rounded-2xl border border-border bg-black/20">
+          <div className="max-h-[min(52dvh,440px)] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-2xl border border-border bg-black/20 [-webkit-overflow-scrolling:touch]">
             {list.visible.map((sale) => (
               <div key={sale.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -71,9 +71,9 @@ export function RestaurantSalesHistory({
                     })}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-start gap-3 sm:flex-col sm:items-end">
-                  <div className="sm:text-right">
-                    <p className="font-serif text-lg font-bold text-ink">{formatCurrency(sale.total_amount)}</p>
+                <div className="flex min-w-0 items-start justify-between gap-3 sm:shrink-0 sm:flex-col sm:items-end">
+                  <div className="min-w-0 flex-1 sm:flex-initial sm:text-right">
+                    <p className="font-serif text-lg font-bold tabular-nums text-ink">{formatCurrency(sale.total_amount)}</p>
                     <p className="mt-1 text-xs text-neutral-500">
                       Custos {formatCurrency(Number(sale.total_cost))} · taxas{' '}
                       {formatCurrency(Number(sale.payment_fee))} · impostos{' '}
@@ -81,7 +81,7 @@ export function RestaurantSalesHistory({
                     </p>
                     <p
                       className={cn(
-                        'mt-1 text-xs font-bold',
+                        'mt-1 text-xs font-bold tabular-nums',
                         Number(sale.net_profit) >= 0 ? 'text-brand-300' : 'text-red-400'
                       )}
                     >
@@ -93,7 +93,7 @@ export function RestaurantSalesHistory({
                       type="button"
                       onClick={() => onRemoveSale(sale.id)}
                       disabled={removingSaleId === sale.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-xs font-bold text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-50"
                     >
                       <Trash2 size={13} />
                       {removingSaleId === sale.id ? 'Removendo...' : 'Remover'}

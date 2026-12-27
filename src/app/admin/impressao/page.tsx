@@ -44,10 +44,8 @@ export default async function ImpressaoPage() {
 
   const headersList = await headers();
   const host = headersList.get('x-forwarded-host') ?? headersList.get('host') ?? 'localhost:3000';
-  const protocol = headersList.get('x-forwarded-proto') ?? 'http';
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL ??
-    (host.includes('localhost') ? `${protocol}://${host}` : 'https://kabanasbeer.webpulseservicos.com');
+  const protocol = headersList.get('x-forwarded-proto') ?? (host.includes('localhost') ? 'http' : 'https');
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? `${protocol}://${host}`;
 
   const settings: PrintSettings = {
     auto_print_kitchen: Boolean(storeRow?.auto_print_kitchen),

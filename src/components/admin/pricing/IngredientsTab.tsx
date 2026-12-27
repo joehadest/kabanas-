@@ -502,12 +502,12 @@ export function IngredientsTab({
 
                     {isQuickEditing ? (
                       <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-brand-400/40 bg-black/40 p-2.5">
-                        <span className="text-xs text-neutral-400">Novo preço R$</span>
+                        <span className="shrink-0 text-xs text-neutral-400">Novo preço R$</span>
                         <Input
                           inputMode="decimal"
                           value={quickPriceValue}
                           onChange={(e) => setQuickPriceValue(e.target.value)}
-                          className="h-9 flex-1 text-right font-bold"
+                          className="h-9 min-w-0 flex-1 text-right font-bold"
                           autoFocus
                         />
                         <Button

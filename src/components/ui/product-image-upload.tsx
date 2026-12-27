@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { ImageOff, ImagePlus, Link2, Loader2, Upload } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { removeProductImage, uploadProductImage } from '@/lib/storage/product-images';
+import { uploadProductImage } from '@/lib/storage/product-images';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 
@@ -28,14 +28,10 @@ export function ProductImageUpload({ storeId, value, onChange, className, varian
     if (!file) return;
     setError(null);
     setUploading(true);
-    const previous = value.trim() || null;
     try {
       const supabase = createClient();
       const url = await uploadProductImage(supabase, file, storeId);
       onChange(url);
-      if (previous && previous !== url) {
-        void removeProductImage(supabase, previous);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha no upload.');
     } finally {
@@ -44,17 +40,9 @@ export function ProductImageUpload({ storeId, value, onChange, className, varian
     }
   };
 
-  const clear = async () => {
+  const clear = () => {
     setError(null);
-    const previous = value.trim() || null;
     onChange('');
-    if (previous) {
-      try {
-        await removeProductImage(createClient(), previous);
-      } catch {
-        /* ignore — URL já removida do form */
-      }
-    }
   };
 
   const preview = value.trim();
@@ -116,7 +104,7 @@ export function ProductImageUpload({ storeId, value, onChange, className, varian
             {preview && (
               <button
                 type="button"
-                onClick={() => void clear()}
+                onClick={clear}
                 disabled={uploading}
                 className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-xs font-bold text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-50"
               >

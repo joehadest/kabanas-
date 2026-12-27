@@ -300,7 +300,7 @@ export function OverviewTab({
 
       {/* Rankings: Maior Margem e Menor Margem */}
       {summary.totalProducts > 0 && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Panel
           eyebrow="Campeões de lucro"
           title="Maior margem"
@@ -312,7 +312,7 @@ export function OverviewTab({
             <div className="space-y-3">
               {summary.highestMargin.map(({ product, breakdown }, index) => {
                 const status = STATUS_STYLES[breakdown.status];
-                const barWidth = Math.min(100, Math.max(4, breakdown.marginPct * 2));
+                const barWidth = Math.min(100, Math.max(4, Math.max(0, breakdown.marginPct) * 2));
                 return (
                   <button
                     key={product.id}
@@ -329,7 +329,7 @@ export function OverviewTab({
                           <p className="truncate text-sm font-semibold text-ink">{product.name}</p>
                           <p className="text-[11px] text-neutral-400">
                             Venda {formatCurrency(breakdown.price)} · sobra{' '}
-                            <strong className="text-emerald-300">{formatCurrency(breakdown.profit)}</strong>
+                            <strong className={status.text}>{formatCurrency(breakdown.profit)}</strong>
                           </p>
                         </div>
                       </div>
@@ -339,7 +339,7 @@ export function OverviewTab({
                     </div>
                     <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-neutral-800">
                       <div
-                        className="h-full rounded-full bg-emerald-400 transition-all"
+                        className={cn('h-full rounded-full transition-all', status.bar)}
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>

@@ -1,16 +1,12 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { fetchAllRows } from '@/lib/data/fetch-all-rows';
 import { getActiveStore } from '@/lib/data/get-store';
 import { FinancialDashboard } from '@/components/admin/FinancialDashboard';
 import { WAITER_HOME, isWaiterRole } from '@/lib/auth/roles';
+import { currentMonthKey } from '@/lib/utils/format';
 
 export const revalidate = 0;
-
-function currentMonthKey() {
-  const date = new Date();
-  date.setDate(1);
-  return date.toISOString().slice(0, 10);
-}
 
 export default async function AdminDashboardPage() {
   const supabase = await createClient();
@@ -26,15 +22,35 @@ export default async function AdminDashboardPage() {
   if (!store) return <p className="p-6 text-sm text-neutral-500">Loja não configurada.</p>;
   const month = currentMonthKey();
 
-  const [{ data: sales, error }, { data: expenses }, { data: receivables }, { data: products }, { data: goals }] =
-    await Promise.all([
-      supabase
-        .from('sales')
-        .select('total_amount,net_profit,occurred_at')
-        .eq('store_id', store.id)
-        .order('occurred_at', { ascending: false }),
-      supabase.from('expenses').select('amount,paid_at,due_date').eq('store_id', store.id),
-      supabase.from('receivables').select('amount,due_date,received_at').eq('store_id', store.id),
+  try {
+    const [sales, expenses, receivables, { data: products }, { data: goals }] = await Promise.all([
+      fetchAllRows<{ total_amount: number; net_profit: number; occurred_at: string }>((from, to) =>
+        supabase
+          .from('sales')
+          .select('total_amount,net_profit,occurred_at', { count: 'exact' })
+          .eq('store_id', store.id)
+          .order('occurred_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows<{ amount: number; paid_at: string | null; due_date: string }>((from, to) =>
+        supabase
+          .from('expenses')
+          .select('amount,paid_at,due_date', { count: 'exact' })
+          .eq('store_id', store.id)
+          .order('due_date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows<{ amount: number; due_date: string; received_at: string | null }>((from, to) =>
+        supabase
+          .from('receivables')
+          .select('amount,due_date,received_at,sales!inner(store_id)', { count: 'exact' })
+          .eq('sales.store_id', store.id)
+          .order('due_date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+      ).catch(() => []),
       supabase
         .from('products')
         .select('id,name,stock_quantity,reorder_level')
@@ -47,21 +63,20 @@ export default async function AdminDashboardPage() {
         .eq('month', month),
     ]);
 
-  if (error) {
+    return (
+      <FinancialDashboard
+        sales={sales}
+        expenses={expenses}
+        receivables={receivables}
+        lowStock={(products ?? []).filter((product) => product.stock_quantity <= product.reorder_level)}
+        goals={goals ?? []}
+      />
+    );
+  } catch {
     return (
       <p className="p-6 text-sm text-neutral-500">
         Execute as migrações em <code>supabase/</code> no SQL Editor do Supabase para ativar a gestão financeira.
       </p>
     );
   }
-
-  return (
-    <FinancialDashboard
-      sales={sales ?? []}
-      expenses={expenses ?? []}
-      receivables={receivables ?? []}
-      lowStock={(products ?? []).filter((product) => product.stock_quantity <= product.reorder_level)}
-      goals={goals ?? []}
-    />
-  );
 }

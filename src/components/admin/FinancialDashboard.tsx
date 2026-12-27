@@ -25,16 +25,18 @@ function LowStockList({ items }: { items: { id: string; name: string; stock_quan
   }
 
   return (
-    <div className="space-y-0 divide-y divide-border">
-      {visible.map((product) => (
-        <div key={product.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-          <span className="min-w-0 truncate text-sm font-semibold text-ink">{product.name}</span>
-          <span className="shrink-0 rounded-lg bg-red-500/10 px-2 py-1 text-xs font-bold text-red-400">
-            {product.stock_quantity} un.
-          </span>
-        </div>
-      ))}
-      <ShowMoreToggle hiddenCount={hiddenCount} showingAll={showAll} onToggle={toggle} className="mt-2" />
+    <div>
+      <div className="max-h-[min(42dvh,300px)] divide-y divide-border overflow-y-auto overscroll-y-contain pr-1 [-webkit-overflow-scrolling:touch]">
+        {visible.map((product) => (
+          <div key={product.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+            <span className="min-w-0 truncate text-sm font-semibold text-ink">{product.name}</span>
+            <span className="shrink-0 rounded-lg bg-red-500/10 px-2 py-1 text-xs font-bold text-red-400">
+              {product.stock_quantity} un.
+            </span>
+          </div>
+        ))}
+      </div>
+      <ShowMoreToggle hiddenCount={hiddenCount} showingAll={showAll} onToggle={toggle} className="mt-3" />
     </div>
   );
 }
@@ -119,7 +121,7 @@ export function FinancialDashboard({ sales, expenses, receivables, lowStock, goa
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.9fr]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_0.9fr] lg:items-start">
         <Panel eyebrow="Últimos 7 dias" title="Faturamento x lucro real">
           <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
@@ -151,11 +153,11 @@ export function FinancialDashboard({ sales, expenses, receivables, lowStock, goa
         >
           <LowStockList items={lowStock} />
           <Link
-            href="/admin/estoque"
+            href="/admin/cardapio"
             className="mt-4 inline-flex items-center gap-2 rounded-lg text-xs font-bold uppercase tracking-wide text-brand-300 transition-colors hover:text-brand-200"
           >
             <PackageSearch size={15} />
-            Ver produtos
+            Ver produtos no cardápio
           </Link>
         </CollapsibleSection>
       </div>

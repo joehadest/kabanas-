@@ -189,7 +189,7 @@ function TableCard({ table, onClick }: { table: Table; onClick: () => void }) {
       <p className="mt-2 font-serif text-2xl font-bold">{table.name}</p>
       <p className="mt-1 text-xs font-semibold">
         {table.is_active ? statusLabel[status] ?? status : 'Inativa (fora do cardápio)'}
-        {itemCount > 0 ? ` · ${itemCount} item${itemCount > 1 ? 's' : ''}` : ''}
+        {itemCount > 0 ? ` · ${itemCount} ${itemCount === 1 ? 'item' : 'itens'}` : ''}
       </p>
     </button>
   );
@@ -220,6 +220,8 @@ export function TablePOS({
   const [comandaTab, setComandaTab] = useState<ComandaTab>('add');
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('items');
   const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const [openingTableId, setOpeningTableId] = useState<string | null>(null);
+  const [addingPayment, setAddingPayment] = useState(false);
   const [paymentId, setPaymentId] = useState(payments[0]?.id || '');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [cashReceived, setCashReceived] = useState('');
@@ -297,8 +299,14 @@ export function TablePOS({
     [payments, paymentId]
   );
   const isCashPayment = selectedPayment ? isCashPaymentName(selectedPayment.name) : false;
-  const cashBillAmount = isCashPayment && maxPayment > 0 ? maxPayment : parseDecimal(paymentAmount);
-  const paymentDueAmount = Number.isFinite(cashBillAmount) && cashBillAmount > 0 ? cashBillAmount : parseDecimal(paymentAmount);
+  const parsedPaymentAmount = parseDecimal(paymentAmount);
+  const cashBillAmount = isCashPayment
+    ? Number.isFinite(parsedPaymentAmount) && parsedPaymentAmount > 0
+      ? Math.min(parsedPaymentAmount, maxPayment)
+      : maxPayment
+    : parsedPaymentAmount;
+  const paymentDueAmount =
+    Number.isFinite(cashBillAmount) && cashBillAmount > 0 ? cashBillAmount : parsedPaymentAmount;
   const cashReceivedAmount = parseCashReceived(cashReceived);
   const cashChangePreview =
     isCashPayment && Number.isFinite(paymentDueAmount) && paymentDueAmount > 0 && Number.isFinite(cashReceivedAmount)
@@ -371,6 +379,8 @@ export function TablePOS({
 
   const openTab = async (table: Table) => {
     if (!table.tabs[0]) {
+      if (openingTableId) return;
+      setOpeningTableId(table.id);
       const { data: newTab, error } = await createClient()
         .from('tabs')
         .insert({
@@ -385,6 +395,7 @@ export function TablePOS({
           'id,status,identifier,customer_name,waiter_name,guest_count,service_rate,cover_charge,discount_amount'
         )
         .single();
+      setOpeningTableId(null);
       if (error || !newTab) {
         showToast('Não foi possível abrir a comanda. Execute a migração do PDV.', 'error');
         return;
@@ -542,14 +553,22 @@ export function TablePOS({
     const { error } = await supabase.from('sales').delete().eq('id', saleId);
     if (!error && sale?.notes?.startsWith('Comanda')) {
       const label = tableDisplayLabel(sale.notes);
-      const { data: tabs } = await supabase
+      const { data: closedTabs } = await supabase
         .from('tabs')
-        .select('id')
+        .select('id,closed_at')
+        .eq('store_id', storeId)
         .eq('status', 'closed')
-        .eq('identifier', label);
-      const tabIds = (tabs ?? []).map((tab) => tab.id);
-      if (tabIds.length) {
-        await supabase.from('tab_payments').delete().in('tab_id', tabIds);
+        .eq('identifier', label)
+        .order('closed_at', { ascending: false })
+        .limit(10);
+      if (closedTabs?.length) {
+        const saleTime = new Date(sale.occurred_at).getTime();
+        const closest = closedTabs.reduce((best, current) => {
+          const bestDiff = Math.abs(saleTime - new Date(best.closed_at || 0).getTime());
+          const curDiff = Math.abs(saleTime - new Date(current.closed_at || 0).getTime());
+          return curDiff < bestDiff ? current : best;
+        });
+        await supabase.from('tab_payments').delete().eq('tab_id', closest.id);
       }
     }
     setRemovingSaleId(null);
@@ -577,7 +596,7 @@ export function TablePOS({
   };
 
   const addPayment = async () => {
-    if (!tab || !selected) return;
+    if (!tab || !selected || addingPayment) return;
     if (!cashSession) {
       showToast(
         restricted
@@ -640,6 +659,7 @@ export function TablePOS({
       insertPayload.change_amount = change;
     }
 
+    setAddingPayment(true);
     let data: TabPayment | null = null;
     let error: { message: string } | null = null;
 
@@ -664,6 +684,7 @@ export function TablePOS({
         showToast('Pagamento registrado. Execute migration_tab_payment_change.sql para salvar troco.', 'info');
       }
     }
+    setAddingPayment(false);
 
     if (error || !data) {
       showToast(cashRequiredMessage(error?.message, restricted), 'error');
@@ -835,19 +856,29 @@ export function TablePOS({
 
     return (
       <>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div
+          className={clsx(
+            'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4',
+            showAll && areaTables.length > DEFAULT_LIST_LIMIT && 'max-h-[min(60dvh,560px)] overflow-y-auto overscroll-y-contain pr-1 [-webkit-overflow-scrolling:touch]'
+          )}
+        >
           {visible.map((table) => (
             <TableCard key={table.id} table={table} onClick={() => openTab(table)} />
           ))}
         </div>
-        <ShowMoreToggle hiddenCount={hiddenCount} showingAll={showAll} onToggle={() => {
-          setShowAllInGroup((prev) => {
-            const next = new Set(prev);
-            if (next.has(groupKey)) next.delete(groupKey);
-            else next.add(groupKey);
-            return next;
-          });
-        }} />
+        <ShowMoreToggle
+          hiddenCount={normalizedSearch ? 0 : hiddenCount}
+          showingAll={showAll}
+          onToggle={() => {
+            setShowAllInGroup((prev) => {
+              const next = new Set(prev);
+              if (next.has(groupKey)) next.delete(groupKey);
+              else next.add(groupKey);
+              return next;
+            });
+          }}
+          className="mt-3"
+        />
       </>
     );
   };
@@ -1049,10 +1080,9 @@ export function TablePOS({
           motionPreset={isCompact ? 'default' : 'fade'}
           className={clsx(
             'w-full overflow-hidden touch-manipulation',
-            'max-w-[min(96vw,1400px)] xl:max-w-[min(94vw,1600px)] 2xl:max-w-[min(92vw,1800px)] min-[2560px]:max-w-[min(90vw,2000px)]',
             isCompact
-              ? 'h-[100dvh] min-h-[100dvh] max-h-[100dvh] rounded-none'
-              : 'md:h-[95vh] md:min-h-[95vh] md:max-h-[95vh] 2xl:h-[96vh] 2xl:min-h-[96vh] 2xl:max-h-[96vh]'
+              ? 'h-[100dvh] min-h-[100dvh] max-h-[100dvh] max-w-none rounded-none border-0'
+              : 'max-w-[min(96vw,1400px)] xl:max-w-[min(94vw,1600px)] 2xl:max-w-[min(92vw,1800px)] min-[2560px]:max-w-[min(90vw,2000px)] md:h-[95vh] md:min-h-[95vh] md:max-h-[95vh] 2xl:h-[96vh] 2xl:min-h-[96vh] 2xl:max-h-[96vh]'
           )}
           hero={
             isCompact ? (
@@ -1069,7 +1099,7 @@ export function TablePOS({
                         : isOverpaid
                           ? `Excedente ${formatCurrency(Math.abs(paymentDelta))}`
                           : 'Quitado'}{' '}
-                      · {items.length} item{items.length !== 1 ? 's' : ''}
+                      · {items.length} {items.length === 1 ? 'item' : 'itens'}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -1331,7 +1361,7 @@ export function TablePOS({
                 'min-h-0 flex-1 overflow-hidden',
                 isCompact
                   ? 'flex h-full min-h-0 flex-col'
-                  : 'grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(26rem,30rem)] grid-rows-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,32rem)] xl:gap-5'
+                  : 'grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)] grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,28rem)] xl:grid-cols-[minmax(0,1fr)_minmax(28rem,32rem)] xl:gap-5'
               )}
             >
               <div
@@ -1434,14 +1464,14 @@ export function TablePOS({
                   >
                     <div className="space-y-4 rounded-2xl border border-border bg-surface-elevated p-3 sm:p-4">
                       <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
-                        <FieldGroup label="Cliente" className="col-span-2">
+                        <FieldGroup label="Cliente" className="sm:col-span-2">
                           <Input
                             value={customerName}
                             onChange={(e) => setCustomerName(e.target.value)}
                             placeholder="Nome opcional"
                           />
                         </FieldGroup>
-                        <FieldGroup label="Garçom" className="col-span-2">
+                        <FieldGroup label="Garçom" className="sm:col-span-2">
                           <Input
                             value={waiterName}
                             onChange={(e) => setWaiterName(e.target.value)}
@@ -1801,13 +1831,15 @@ export function TablePOS({
                       variant="primary"
                       size="md"
                       onClick={addPayment}
-                      disabled={!cashSession}
+                      disabled={!cashSession || addingPayment}
                       className="normal-case sm:w-fit 2xl:w-full"
                     >
                       <Plus size={16} />
-                      {isCashPayment && cashPaymentReady && cashChangePreview > 0
-                        ? `Adicionar · troco ${formatCurrency(cashChangePreview)}`
-                        : 'Adicionar pagamento'}
+                      {addingPayment
+                        ? 'Registrando...'
+                        : isCashPayment && cashPaymentReady && cashChangePreview > 0
+                          ? `Adicionar · troco ${formatCurrency(cashChangePreview)}`
+                          : 'Adicionar pagamento'}
                     </Button>
                     {isCashPayment && !cashPaymentReady && cashReceived.trim() === '' && maxPayment > 0.01 && (
                       <p className="w-full text-xs text-neutral-500">
@@ -2074,16 +2106,16 @@ export function TablePOS({
               : false
         }
         onCancel={() => setPendingConfirm(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!pendingConfirm) return;
           if (pendingConfirm.type === 'cancelItem') {
-            void cancelItem(pendingConfirm.itemId);
+            await cancelItem(pendingConfirm.itemId);
           } else if (pendingConfirm.type === 'removeTabPayment') {
-            void removeTabPayment(pendingConfirm.paymentId);
+            await removeTabPayment(pendingConfirm.paymentId);
           } else if (pendingConfirm.type === 'removeSale') {
-            void removeSale(pendingConfirm.saleId);
+            await removeSale(pendingConfirm.saleId);
           } else if (pendingConfirm.type === 'voidComanda') {
-            void voidOpenComanda();
+            await voidOpenComanda();
           }
           setPendingConfirm(null);
         }}

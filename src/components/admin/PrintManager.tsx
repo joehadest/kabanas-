@@ -19,6 +19,7 @@ import { FloatingToast, useFloatingToast } from '@/components/ui/floating-toast'
 import { FieldGroup, Input, Select } from '@/components/ui/input';
 import { Modal, ModalFooter } from '@/components/ui/modal';
 import { Alert, PageContainer, PageHeader, Panel } from '@/components/ui/page-layout';
+import { useIsMobile } from '@/lib/ui/use-is-mobile';
 import { PrintPreview } from './PrintPreview';
 import { cn } from '@/lib/utils';
 
@@ -103,10 +104,13 @@ export function PrintManager({
   initialJobs,
 }: Props) {
   const { toast, showToast, clearToast } = useFloatingToast();
+  const isCompactViewport = useIsMobile(1024);
   const [settings, setSettings] = useState(initialSettings);
   const [printers, setPrinters] = useState(initialPrinters);
   const [jobs, setJobs] = useState(initialJobs);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [refreshingJobs, setRefreshingJobs] = useState(false);
+  const [addingPrinter, setAddingPrinter] = useState(false);
   const [agentOnline, setAgentOnline] = useState<boolean | null>(null);
   // Versão informada pelo /health do agente (null = versão antiga, anterior à atualização automática).
   const [agentVersion, setAgentVersion] = useState<string | null>(null);
@@ -185,7 +189,18 @@ export function PrintManager({
   };
 
   const generateSecret = () => {
-    const secret = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+    const randomPart = () => {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID().replace(/-/g, '');
+      }
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    };
+    const secret = (randomPart() + randomPart()).slice(0, 40);
     setSettings((prev) => ({ ...prev, print_agent_secret: secret }));
     showToast('Novo token gerado. Salve e configure no agente .exe.', 'info');
   };
@@ -200,12 +215,15 @@ export function PrintManager({
   };
 
   const refreshJobs = async () => {
+    if (refreshingJobs) return;
+    setRefreshingJobs(true);
     const { data, error } = await createClient()
       .from('print_jobs')
       .select(JOB_LIST_SELECT)
       .eq('store_id', storeId)
       .order('created_at', { ascending: false })
       .limit(40);
+    setRefreshingJobs(false);
     if (error) {
       showToast('Não foi possível atualizar a fila.', 'error');
       return;
@@ -273,6 +291,8 @@ export function PrintManager({
   };
 
   const addPrinter = async () => {
+    if (addingPrinter) return;
+    setAddingPrinter(true);
     const { data, error } = await createClient()
       .from('thermal_printers')
       .insert({
@@ -285,6 +305,7 @@ export function PrintManager({
       })
       .select('*')
       .single();
+    setAddingPrinter(false);
     if (error || !data) {
       showToast('Não foi possível adicionar impressora.', 'error');
       return;
@@ -302,15 +323,15 @@ export function PrintManager({
         title="Impressão"
         description="Ficha de cozinha e conta do cliente. O navegador não imprime sozinho — use o Kabanas Print Agent (.exe) no caixa."
         action={
-          <Button variant="secondary" size="md" onClick={() => void refreshJobs()} className="normal-case">
-            <RefreshCw size={16} />
-            Atualizar fila
+          <Button variant="secondary" size="md" onClick={() => void refreshJobs()} disabled={refreshingJobs} className="normal-case">
+            <RefreshCw size={16} className={cn(refreshingJobs && 'animate-spin')} />
+            {refreshingJobs ? 'Atualizando...' : 'Atualizar fila'}
           </Button>
         }
       />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-6">
           <Panel title="Impressão automática" eyebrow="PDV" noPadding>
             <form onSubmit={saveSettings} className="space-y-4 p-5">
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-elevated px-4 py-3">
@@ -425,8 +446,8 @@ export function PrintManager({
               </FieldGroup>
 
               <Alert variant="info">
-                O agente consulta <code className="text-xs">{apiPollUrl}</code> a cada poucos segundos com o header{' '}
-                <code className="text-xs">Authorization: Bearer &lt;token&gt;</code>. Veja a pasta{' '}
+                O agente consulta <code className="break-all text-xs">{apiPollUrl}</code> a cada poucos segundos com o header{' '}
+                <code className="break-all text-xs">Authorization: Bearer &lt;token&gt;</code>. Veja a pasta{' '}
                 <code className="text-xs">print-agent/</code> no projeto.
               </Alert>
 
@@ -459,8 +480,8 @@ export function PrintManager({
             eyebrow="Destinos"
             noPadding
             action={
-              <Button variant="secondary" size="sm" onClick={() => void addPrinter()} className="normal-case">
-                <Printer size={14} /> Adicionar
+              <Button variant="secondary" size="sm" onClick={() => void addPrinter()} disabled={addingPrinter} className="normal-case">
+                <Printer size={14} /> {addingPrinter ? 'Adicionando...' : 'Adicionar'}
               </Button>
             }
           >
@@ -522,7 +543,7 @@ export function PrintManager({
           </Panel>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start">
           <Panel title="Prévia térmica" eyebrow="Visualização" noPadding>
             <div className="space-y-4 p-5">
               {!previewJob && (
@@ -566,7 +587,7 @@ export function PrintManager({
         </aside>
       </div>
 
-      {previewJob && (
+      {previewJob && isCompactViewport && (
         <Modal
           open
           onClose={() => setPreviewJob(null)}

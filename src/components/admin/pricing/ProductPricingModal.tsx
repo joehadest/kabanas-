@@ -382,14 +382,22 @@ export function ProductPricingModal({
     setMeatWeightG(val);
     const grams = toNum(val);
     if (grams > 0 && recipeRows.length > 0) {
+      const meatPattern = /(carne|picanha|alcatra|maminha|contra|fil[eé]|frango|cora[cç][aã]o|lingui[cç]a|kafta|bovin|su[ií]n|costela|cupim|cordeiro|queijo|bacon)/i;
       setRecipeRows((prev) => {
-        const firstFoodIdx = prev.findIndex((row) => {
+        const isWeightIngredient = (row: (typeof prev)[number]) => {
           const ing = context.ingredientsById.get(row.ingredient_id);
           return ing && ing.cost_group === 'ingredient' && (ing.unit === 'kg' || ing.unit === 'g');
+        };
+        let targetIdx = prev.findIndex((row) => {
+          const ing = context.ingredientsById.get(row.ingredient_id);
+          return isWeightIngredient(row) && ing && meatPattern.test(ing.name);
         });
-        if (firstFoodIdx === -1) return prev;
+        if (targetIdx === -1) {
+          targetIdx = prev.findIndex(isWeightIngredient);
+        }
+        if (targetIdx === -1) return prev;
         return prev.map((row, idx) =>
-          idx === firstFoodIdx
+          idx === targetIdx
             ? { ...row, quantity: row.unit === 'kg' ? formatDecimalInput(grams / 1000) : val }
             : row
         );
@@ -784,7 +792,7 @@ export function ProductPricingModal({
                             className="h-10 py-2"
                           />
                         </div>
-                        <div className="col-span-3 sm:col-span-2">
+                        <div className="col-span-4 sm:col-span-2">
                           <Select
                             value={row.unit}
                             onChange={(e) =>
@@ -795,7 +803,7 @@ export function ProductPricingModal({
                               )
                             }
                             aria-label="Unidade"
-                            className="h-10 py-2"
+                            className="h-10 px-2 py-2"
                           >
                             {allowedUnits.map((u) => (
                               <option key={u} value={u}>
@@ -804,7 +812,7 @@ export function ProductPricingModal({
                             ))}
                           </Select>
                         </div>
-                        <div className="col-span-5 flex items-center justify-end gap-1.5 sm:col-span-3">
+                        <div className="col-span-4 flex items-center justify-end gap-1.5 sm:col-span-3">
                           <span className="truncate tabular-nums text-xs font-bold text-brand-300">
                             {formatCurrency(computed?.totalCost ?? 0)}
                           </span>

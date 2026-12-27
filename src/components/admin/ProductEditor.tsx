@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, PackageCheck, PackageX, Trash2, type LucideIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { removeProductImage } from '@/lib/storage/product-images';
 import { formatCurrency, parseDecimal } from '@/lib/utils/format';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -153,6 +154,8 @@ export function ProductEditor({
   onDeleted,
 }: Props) {
   const supabase = createClient();
+  const committedImageRef = useRef(product?.image_url ?? '');
+  const orphanImagesRef = useRef<string[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>('info');
   const [name, setName] = useState(product?.name ?? '');
   const [description, setDescription] = useState(product?.description ?? '');
@@ -168,7 +171,17 @@ export function ProductEditor({
     product?.tax_rate != null ? String(product.tax_rate) : String(defaultTaxRate)
   );
   const [categoryId, setCategoryId] = useState(product?.category_id ?? defaultCategoryId ?? categories[0]?.id ?? '');
-  const [imageUrl, setImageUrl] = useState(product?.image_url ?? '');
+  const [imageUrl, setImageUrlState] = useState(product?.image_url ?? '');
+  const setImageUrl = (url: string) => {
+    setImageUrlState((previous) => {
+      const prevTrimmed = previous.trim();
+      const committed = committedImageRef.current.trim();
+      if (prevTrimmed && prevTrimmed !== url && prevTrimmed !== committed && !orphanImagesRef.current.includes(prevTrimmed)) {
+        orphanImagesRef.current.push(prevTrimmed);
+      }
+      return url;
+    });
+  };
   const [isActive, setIsActive] = useState(product?.is_active ?? true);
   const [isAvailable, setIsAvailable] = useState(product?.is_available ?? true);
   const [groups, setGroups] = useState<GroupDraft[]>(groupsFromProduct(product?.option_groups));
@@ -253,17 +266,25 @@ export function ProductEditor({
 
   const handleSave = async () => {
     const priceNumber = parseDecimal(price);
-    const promoNumber = promoPrice.trim() ? parseDecimal(promoPrice) : NaN;
+    const hasPromo = promoPrice.trim() !== '';
+    const promoNumber = hasPromo ? parseDecimal(promoPrice) : NaN;
     const costNumber = costPrice.trim() ? parseDecimal(costPrice) : 0;
     const packagingNumber = packagingCost.trim() ? parseDecimal(packagingCost) : 0;
     const otherNumber = otherVariableCost.trim() ? parseDecimal(otherVariableCost) : 0;
     const taxNumber = taxRate.trim() ? parseDecimal(taxRate) : 0;
-    const stockNumber = Number.parseInt(stockQuantity.replace(/\D/g, '') || '0', 10);
-    const reorderNumber = Number.parseInt(reorderLevel.replace(/\D/g, '') || '0', 10);
+    const stockRaw = stockQuantity.trim();
+    const reorderRaw = reorderLevel.trim();
+    const stockNumber = stockRaw === '' ? 0 : Number(stockRaw);
+    const reorderNumber = reorderRaw === '' ? 0 : Number(reorderRaw);
 
     if (!name.trim() || !Number.isFinite(priceNumber) || priceNumber <= 0) {
       setError('Informe nome e um preço válido.');
       setActiveTab('info');
+      return;
+    }
+    if (hasPromo && (!Number.isFinite(promoNumber) || promoNumber <= 0 || promoNumber >= priceNumber)) {
+      setError('O preço promocional deve ser maior que zero e menor que o preço normal.');
+      setActiveTab('preco');
       return;
     }
     if (
@@ -280,6 +301,11 @@ export function ProductEditor({
     }
     if (!Number.isFinite(taxNumber) || taxNumber < 0 || taxNumber > 100) {
       setError('Informe um imposto entre 0% e 100%.');
+      setActiveTab('preco');
+      return;
+    }
+    if (!Number.isInteger(stockNumber) || stockNumber < 0 || !Number.isInteger(reorderNumber) || reorderNumber < 0) {
+      setError('Estoque e alerta de estoque baixo devem ser números inteiros maiores ou iguais a zero.');
       setActiveTab('preco');
       return;
     }
@@ -344,6 +370,17 @@ export function ProductEditor({
         throw new Error('Produto salvo, mas não foi possível recarregar os dados. Atualize a página.');
       }
 
+      const nextImg = imageUrl.trim() || null;
+      const prevImg = committedImageRef.current.trim() || null;
+      if (prevImg && prevImg !== nextImg) {
+        void removeProductImage(supabase, prevImg);
+      }
+      for (const orphan of orphanImagesRef.current) {
+        if (orphan !== nextImg) void removeProductImage(supabase, orphan);
+      }
+      orphanImagesRef.current = [];
+      committedImageRef.current = nextImg ?? '';
+
       onSaved(fullProduct, isNew);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o produto.');
@@ -373,7 +410,7 @@ export function ProductEditor({
         title={product ? 'Editar produto' : 'Novo produto'}
         subtitle="Cardápio"
         size="2xl"
-        bodyClassName="p-0 gap-0 flex flex-col"
+        bodyClassName="p-0 gap-0 flex flex-col overflow-hidden"
         headerActions={
           product ? (
             <button
@@ -576,11 +613,11 @@ export function ProductEditor({
                     </label>
                     <label className="flex items-center gap-1.5">
                       Mín.
-                      <input type="number" min={0} value={group.min_select} onChange={(e) => updateGroup(gIdx, { min_select: Number(e.target.value) })} className="w-14 rounded-lg border border-border px-1.5 py-1.5" />
+                      <input type="number" min={0} value={group.min_select} onChange={(e) => updateGroup(gIdx, { min_select: Number(e.target.value) })} className="w-16 rounded-lg border border-border bg-neutral-900 px-2 py-1.5 text-ink outline-none focus:border-brand-500" />
                     </label>
                     <label className="flex items-center gap-1.5">
                       Máx.
-                      <input type="number" min={1} value={group.max_select} onChange={(e) => updateGroup(gIdx, { max_select: Number(e.target.value) })} className="w-14 rounded-lg border border-border px-1.5 py-1.5" />
+                      <input type="number" min={1} value={group.max_select} onChange={(e) => updateGroup(gIdx, { max_select: Number(e.target.value) })} className="w-16 rounded-lg border border-border bg-neutral-900 px-2 py-1.5 text-ink outline-none focus:border-brand-500" />
                     </label>
                   </div>
                   <div className="space-y-2">

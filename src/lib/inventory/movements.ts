@@ -45,6 +45,7 @@ export function formatSigned(value: number): string {
  * arredondamento mostre uma venda a menos.
  */
 export function salesLeft(quantity: number, rule: SalesRule): number {
+  if (!(rule.base_quantity > 0) || !(rule.sales_count > 0) || !(quantity > 0)) return 0;
   return Math.max(0, Math.floor((quantity * rule.sales_count) / rule.base_quantity + 0.25));
 }
 
@@ -69,7 +70,7 @@ export function parseSale(movement: InventoryMovement, rules: NamedSalesRule[]):
   // "Quantidade alterada" e "Item trocado" não trazem a quantidade: converte pela regra do produto.
   const product = movement.reason.slice(movement.reason.indexOf(': ') + 2);
   const rule = rules.find((entry) => entry.product_name === product);
-  if (!rule) return null;
+  if (!rule || !(rule.base_quantity > 0)) return null;
   const count = Math.round((-movement.quantity_change * rule.sales_count) / rule.base_quantity);
   return count ? { product, count } : null;
 }

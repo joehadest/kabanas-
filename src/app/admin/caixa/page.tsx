@@ -18,7 +18,7 @@ export default async function CaixaPage() {
   const { data: sessions, error } = await supabase
     .from('cash_sessions')
     .select(
-      'id,operator_id,terminal_name,opening_balance,opened_at,status,expected_cash,counted_cash,difference,cash_movements(movement_type,amount,reason,created_at),sales(id,total_amount,occurred_at,notes,payment_methods(name)),tab_payments(id,amount,created_at,payment_methods(name),tabs(identifier,status))'
+      'id,operator_id,terminal_name,opening_balance,opened_at,status,expected_cash,counted_cash,difference,cash_movements(movement_type,amount,reason,created_at),sales(id,total_amount,occurred_at,notes,payment_methods(name)),tab_payments(id,amount,created_at,payment_methods(name),tabs(id,identifier,status,closed_at))'
     )
     .eq('store_id', store.id)
     .eq('is_voided', false)

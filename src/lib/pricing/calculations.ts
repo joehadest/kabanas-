@@ -185,10 +185,14 @@ export function getMarginStatus(marginPct: number, minMarginGoalPct: number): Ma
 export function calculateSuggestedPriceTiers(
   productionCost: number,
   cardFeePct: number,
-  fixedCostPct: number
+  fixedCostPct: number,
+  minMarginGoalPct = 25
 ): PricingTierSuggestion[] {
   const cardRate = Math.max(0, safeNumber(cardFeePct)) / 100;
   const fixedRate = Math.max(0, safeNumber(fixedCostPct)) / 100;
+  const idealTarget = Math.max(5, Math.min(85, safeNumber(minMarginGoalPct, 25)));
+  const minTarget = Math.max(5, Math.min(15, idealTarget - 5));
+  const highTarget = Math.min(90, Math.max(35, idealTarget + 10));
 
   const specs: Array<{
     id: PricingTierSuggestion['id'];
@@ -200,19 +204,19 @@ export function calculateSuggestedPriceTiers(
       id: 'min',
       label: 'Preço Mínimo',
       subtitle: 'Margem de segurança mínima',
-      targetMarginPct: 15,
+      targetMarginPct: minTarget,
     },
     {
       id: 'ideal',
       label: 'Preço Ideal',
-      subtitle: 'Padrão recomendado para bar',
-      targetMarginPct: 25,
+      subtitle: idealTarget === 25 ? 'Padrão recomendado para bar' : `Alinhado à meta de ${idealTarget}%`,
+      targetMarginPct: idealTarget,
     },
     {
       id: 'high',
       label: 'Alta Margem',
       subtitle: 'Maior rentabilidade por unidade',
-      targetMarginPct: 35,
+      targetMarginPct: highTarget,
     },
   ];
 
@@ -345,7 +349,7 @@ export function calculateProductPricing(
     marginPct,
     status: getMarginStatus(marginPct, minGoal),
     isBelowGoal: marginPct < minGoal,
-    tiers: calculateSuggestedPriceTiers(productionCost, cardFeePct, fixedCostPct),
+    tiers: calculateSuggestedPriceTiers(productionCost, cardFeePct, fixedCostPct, minGoal),
   };
 }
 

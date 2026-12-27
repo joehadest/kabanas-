@@ -26,21 +26,55 @@ export function PrintPreview({ jobType, payload, paperWidth = 80, className }: P
     setNow(new Date().toLocaleString('pt-BR'));
   }, []);
 
-  if (jobType === 'kitchen_ticket' || isKitchen(payload)) {
+  if (jobType === 'cash_report') {
+    const entries = Object.entries(payload ?? {}).filter(([, value]) => value !== undefined && value !== null);
     return (
       <div
         className={cn(
-          'mx-auto rounded-lg border-2 border-dashed border-neutral-600 bg-white font-mono text-[11px] leading-snug text-black shadow-inner',
+          'mx-auto w-full rounded-lg border-2 border-dashed border-neutral-600 bg-white font-mono text-[11px] leading-snug text-black shadow-inner',
+          widthClass,
+          className
+        )}
+      >
+        <div className="border-b border-dashed border-black px-3 py-2 text-center">
+          <p className="text-xs font-black uppercase tracking-widest">Fechamento de caixa</p>
+        </div>
+        <div className="space-y-1 px-3 py-3 text-[10px]">
+          {entries.length ? (
+            entries.map(([key, value]) => (
+              <Row
+                key={key}
+                label={key.replace(/_/g, ' ')}
+                value={typeof value === 'number' ? formatCurrency(value) : String(value)}
+              />
+            ))
+          ) : (
+            <p className="text-center text-neutral-600">Sem detalhes no registro.</p>
+          )}
+        </div>
+        <p className="border-t border-dashed border-black px-3 py-2 text-center text-[9px] text-neutral-600">
+          {now}
+        </p>
+      </div>
+    );
+  }
+
+  if (jobType === 'kitchen_ticket' || isKitchen(payload)) {
+    const kitchenItems = Array.isArray(payload?.items) ? payload.items : [];
+    return (
+      <div
+        className={cn(
+          'mx-auto w-full rounded-lg border-2 border-dashed border-neutral-600 bg-white font-mono text-[11px] leading-snug text-black shadow-inner',
           widthClass,
           className
         )}
       >
         <div className="border-b border-black border-dashed px-3 py-2 text-center">
           <p className="text-xs font-black uppercase tracking-widest">Cozinha / Bar</p>
-          <p className="mt-1 text-lg font-black">{payload.tab}</p>
+          <p className="mt-1 text-lg font-black">{payload?.tab || 'Comanda'}</p>
         </div>
         <div className="space-y-3 px-3 py-3">
-          {payload.items.map((item, index) => (
+          {kitchenItems.map((item, index) => (
             <div key={`${item.name}-${index}`} className="border-b border-neutral-300 pb-2 last:border-0">
               <p className="text-sm font-black">
                 {item.quantity}x {item.name}
@@ -57,11 +91,12 @@ export function PrintPreview({ jobType, payload, paperWidth = 80, className }: P
   }
 
   const receipt = payload as CustomerReceiptPayload;
+  const receiptItems = Array.isArray(receipt?.items) ? receipt.items : [];
 
   return (
     <div
       className={cn(
-        'mx-auto rounded-lg border-2 border-dashed border-neutral-600 bg-white font-mono text-[11px] leading-snug text-black shadow-inner',
+        'mx-auto w-full rounded-lg border-2 border-dashed border-neutral-600 bg-white font-mono text-[11px] leading-snug text-black shadow-inner',
         widthClass,
         className
       )}
@@ -80,7 +115,7 @@ export function PrintPreview({ jobType, payload, paperWidth = 80, className }: P
       </div>
 
       <div className="divide-y divide-neutral-300 px-3">
-        {receipt.items.map((item, index) => (
+        {receiptItems.map((item, index) => (
           <div key={`${item.name}-${index}`} className="flex justify-between gap-2 py-1.5">
             <span className="min-w-0 flex-1">
               {item.quantity}x {item.name}

@@ -27,9 +27,13 @@ export function MenuQrCode({ url, storeSlug }: Props) {
   }, [url]);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* ambiente sem permissão de clipboard */
+    }
   };
 
   return (
@@ -42,12 +46,12 @@ export function MenuQrCode({ url, storeSlug }: Props) {
           <span className="text-xs text-neutral-400">Gerando...</span>
         )}
       </div>
-      <div className="min-w-0 flex-1 space-y-3">
+      <div className="w-full min-w-0 flex-1 space-y-3">
         <p className="text-sm text-neutral-400">
           Imprima este QR Code e deixe disponível nas mesas. O cliente escaneia, abre o cardápio e escolhe a mesa antes de enviar o
           pedido.
         </p>
-        <p className="truncate rounded-lg border border-border bg-surface-elevated px-3 py-2 text-xs text-neutral-300">{url}</p>
+        <p className="break-all rounded-lg border border-border bg-surface-elevated px-3 py-2 text-xs text-neutral-300 sm:truncate">{url}</p>
         <div className="flex flex-wrap gap-2">
           <a
             href={dataUrl ?? undefined}

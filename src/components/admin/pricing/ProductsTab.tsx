@@ -168,8 +168,8 @@ export function ProductsTab({
           </div>
 
           {/* Filtros de categoria + Legenda clicável de cores (semáforo) */}
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+          <div className="flex flex-col gap-3">
+            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none sm:flex-wrap sm:overflow-visible sm:pb-0">
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}

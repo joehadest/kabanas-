@@ -10,6 +10,7 @@ import { formatCurrency } from '@/lib/utils/format';
 import { Button } from '@/components/ui/button';
 import { ListSearchBar } from '@/components/ui/collapsible-list';
 import { Input } from '@/components/ui/input';
+import { registerEscapeHandler } from '@/lib/ui/overlay-lock';
 import { useOverlayLock } from '@/lib/ui/use-overlay-lock';
 
 export interface PosProduct {
@@ -364,6 +365,7 @@ function AddQuantitySheet({
   const total = product.price * quantity;
 
   useEffect(() => setMounted(true), []);
+  useEffect(() => registerEscapeHandler(onClose), [onClose]);
 
   const content = (
     <>
@@ -578,7 +580,7 @@ export function PosProductPicker({
 
   const gridClass = compact
     ? 'grid grid-cols-1 gap-2'
-    : 'grid grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 min-[1920px]:grid-cols-4 min-[2560px]:grid-cols-5';
+    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[1920px]:grid-cols-4 min-[2560px]:grid-cols-5';
 
   const openPick = (product: PosProduct) => {
     if (product.is_available === false) {
@@ -690,12 +692,7 @@ export function PosProductPicker({
     return (
       <div className="relative flex h-full min-h-0 max-w-full flex-col overflow-hidden">
         {toolbar}
-        <div
-          className={clsx(
-            'mt-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [-webkit-overflow-scrolling:touch]',
-            pendingProduct && 'pb-56'
-          )}
-        >
+        <div className="mt-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [-webkit-overflow-scrolling:touch]">
           {productList}
         </div>
         {sheet}

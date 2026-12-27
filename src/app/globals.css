@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
     --ink: #f5f5f5;
     --ink-muted: #a3a3a3;
     --surface: #0a0a0a;

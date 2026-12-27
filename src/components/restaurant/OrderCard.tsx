@@ -54,7 +54,7 @@ export function OrderCard({ order, onAdvance, onCancel, index = 0 }: Props) {
         ))}
       </ul>
 
-      <div className="flex items-center justify-between border-t border-[#e7e4dc] pt-2 text-xs">
+      <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
         <span className={clsx('px-2 py-1 text-[10px] font-bold uppercase tracking-wide', PAYMENT_BADGE_CLASS)}>
           {PAYMENT_LABEL[order.payment_method]}
         </span>
@@ -83,7 +83,7 @@ export function OrderCard({ order, onAdvance, onCancel, index = 0 }: Props) {
   );
 }
 
-const PAYMENT_BADGE_CLASS = 'bg-[#e7e4dc] text-neutral-400';
+const PAYMENT_BADGE_CLASS = 'rounded-md bg-white/10 text-neutral-300';
 
 const ADVANCE_LABEL: Record<OrderStatus, string> = {
   received: 'Confirmar recebido',

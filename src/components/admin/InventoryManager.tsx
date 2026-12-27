@@ -75,6 +75,9 @@ export function InventoryManager({
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Item | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [submittingMovement, setSubmittingMovement] = useState(false);
+  const [adjustmentDirection, setAdjustmentDirection] = useState<'add' | 'subtract'>('add');
   const [formError, setFormError] = useState<string | null>(null);
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -223,6 +226,7 @@ export function InventoryManager({
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     if (!form.name.trim()) {
       setFormError('Informe o nome do item.');
       return;
@@ -237,6 +241,7 @@ export function InventoryManager({
       setFormError('A quantidade não pode ser negativa.');
       return;
     }
+    setSaving(true);
     const payload = {
       store_id: storeId,
       name: form.name.trim(),
@@ -253,6 +258,7 @@ export function InventoryManager({
       : createClient().from('inventory_items').insert({ ...payload, quantity }).select('*').single();
     const { data, error } = await query;
     if (error || !data) {
+      setSaving(false);
       setFormError(error?.message || 'Não foi possível salvar o item.');
       return;
     }
@@ -270,6 +276,7 @@ export function InventoryManager({
         created_by: operatorId,
       });
       if (correctionError) {
+        setSaving(false);
         setFormError(`Item salvo, mas a quantidade não foi corrigida: ${correctionError.message}`);
         return;
       }
@@ -290,6 +297,7 @@ export function InventoryManager({
           ? { error: deleteError }
           : await supabase.from('inventory_product_usage').insert(nextUsages);
       if (insertError) {
+        setSaving(false);
         setEditing(saved);
         setFormError(`Item salvo, mas a ligação com o cardápio falhou: ${insertError.message}`);
         return;
@@ -297,6 +305,7 @@ export function InventoryManager({
       setUsages((current) => [...current, ...nextUsages]);
     }
 
+    setSaving(false);
     setEditing(undefined);
     showToast(editing ? 'Item atualizado.' : 'Item adicionado ao inventário.', 'success');
   };
@@ -319,6 +328,7 @@ export function InventoryManager({
   const openMovement = (item: Item, type = 'entry') => {
     setMovementItem(item);
     setMovementType(type);
+    setAdjustmentDirection('add');
     setMovementQuantity('');
     setMovementCost(String(item.average_cost));
     setMovementReason('');
@@ -326,12 +336,17 @@ export function InventoryManager({
 
   const registerMovement = async (event: FormEvent) => {
     event.preventDefault();
+    if (submittingMovement) return;
     if (!movementItem || parseQty(movementQuantity) <= 0 || !movementReason.trim()) {
       showToast('Informe quantidade e motivo.', 'error');
       return;
     }
+    setSubmittingMovement(true);
     const qty = parseQty(movementQuantity);
-    const negative = movementType === 'exit' || movementType === 'loss';
+    const negative =
+      movementType === 'exit' ||
+      movementType === 'loss' ||
+      (movementType === 'adjustment' && adjustmentDirection === 'subtract');
     const { error } = await createClient().from('inventory_movements').insert({
       inventory_item_id: movementItem.id,
       movement_type: movementType,
@@ -340,6 +355,7 @@ export function InventoryManager({
       reason: movementReason.trim(),
       created_by: operatorId,
     });
+    setSubmittingMovement(false);
     if (error) {
       showToast(error.message, 'error');
       return;
@@ -400,61 +416,73 @@ export function InventoryManager({
 
       <Panel className="mt-5" noPadding bodyClassName="divide-y divide-border">
         {filtered.length ? (
-          filtered.map((item) => (
-            <div
-              key={item.id}
-              className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${item.quantity <= item.minimum_quantity ? 'bg-red-500/10' : ''}`}
-            >
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-ink">{item.name}</p>
-                <p className="text-xs text-neutral-500">
-                  {item.location || 'Sem local'} · {item.unit} · custo {formatCurrency(item.average_cost)}
-                </p>
-                {usages
-                  .filter((usage) => usage.inventory_item_id === item.id)
-                  .map((usage) => (
-                    <div key={usage.product_id} className="mt-1">
-                      <p className="text-sm text-neutral-300">
-                        Dá para vender <strong className="text-brand-300">≈ {salesLeft(item.quantity, usage)}</strong> ×{' '}
-                        {productName(usage.product_id)}
-                      </p>
-                      {item.is_active && otherItemsUsing(usage.product_id, item.id).length > 0 && (
-                        <p className="text-xs text-amber-400">
-                          A mesma venda também baixa: {otherItemsUsing(usage.product_id, item.id).join(', ')}
+          filtered.map((item) => {
+            const isLow = item.is_active && item.quantity <= item.minimum_quantity;
+            return (
+              <div
+                key={item.id}
+                className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  isLow ? 'bg-red-500/10' : ''
+                } ${!item.is_active ? 'opacity-60' : ''}`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate font-semibold text-ink">{item.name}</p>
+                    {!item.is_active && (
+                      <span className="shrink-0 rounded-md bg-neutral-800 px-2 py-0.5 text-[10px] font-bold uppercase text-neutral-400">
+                        Inativo
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-neutral-500">
+                    {item.location || 'Sem local'} · {item.unit} · custo {formatCurrency(item.average_cost)}
+                  </p>
+                  {usages
+                    .filter((usage) => usage.inventory_item_id === item.id)
+                    .map((usage) => (
+                      <div key={usage.product_id} className="mt-1">
+                        <p className="text-sm text-neutral-300">
+                          Dá para vender <strong className="text-brand-300">≈ {salesLeft(item.quantity, usage)}</strong> ×{' '}
+                          {productName(usage.product_id)}
                         </p>
-                      )}
-                    </div>
-                  ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className={item.quantity <= item.minimum_quantity ? 'font-bold text-red-400' : 'font-bold text-brand-300'}>
-                  {formatQty(item.quantity)} {item.unit}
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setHistoryId(item.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-neutral-300 hover:bg-neutral-800"
-                  >
-                    <History size={14} />
-                    Movimentações
-                  </button>
-                  <button title="Entrada" onClick={() => openMovement(item, 'entry')} className="rounded-lg p-2 text-brand-300 hover:bg-brand-400/10">
-                    <Plus size={16} />
-                  </button>
-                  <button title="Saída" onClick={() => openMovement(item, 'exit')} className="rounded-lg p-2 text-amber-400 hover:bg-amber-500/10">
-                    <Minus size={16} />
-                  </button>
-                  <button title="Editar" onClick={() => openEditor(item)} className="rounded-lg p-2 text-neutral-400 hover:bg-neutral-800">
-                    <Pencil size={16} />
-                  </button>
-                  <button title="Excluir" onClick={() => setPendingDelete(item)} className="rounded-lg p-2 text-red-400 hover:bg-red-500/10">
-                    <Trash2 size={16} />
-                  </button>
+                        {item.is_active && otherItemsUsing(usage.product_id, item.id).length > 0 && (
+                          <p className="text-xs text-amber-400">
+                            A mesma venda também baixa: {otherItemsUsing(usage.product_id, item.id).join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={isLow ? 'font-bold tabular-nums text-red-400' : 'font-bold tabular-nums text-brand-300'}>
+                    {formatQty(item.quantity)} {item.unit}
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryId(item.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-neutral-300 hover:bg-neutral-800"
+                    >
+                      <History size={14} />
+                      Movimentações
+                    </button>
+                    <button title="Entrada" onClick={() => openMovement(item, 'entry')} className="rounded-lg p-2 text-brand-300 hover:bg-brand-400/10">
+                      <Plus size={16} />
+                    </button>
+                    <button title="Saída" onClick={() => openMovement(item, 'exit')} className="rounded-lg p-2 text-amber-400 hover:bg-amber-500/10">
+                      <Minus size={16} />
+                    </button>
+                    <button title="Editar" onClick={() => openEditor(item)} className="rounded-lg p-2 text-neutral-400 hover:bg-neutral-800">
+                      <Pencil size={16} />
+                    </button>
+                    <button title="Excluir" onClick={() => setPendingDelete(item)} className="rounded-lg p-2 text-red-400 hover:bg-red-500/10">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         ) : (
           <p className="p-8 text-center text-sm text-neutral-500">Nenhum item encontrado.</p>
         )}
@@ -485,8 +513,8 @@ export function InventoryManager({
               <Button variant="secondary" size="md" onClick={() => setEditing(undefined)} className="normal-case">
                 Cancelar
               </Button>
-              <Button type="submit" form="inventory-form" variant="primary" size="md" className="normal-case">
-                Salvar item
+              <Button type="submit" form="inventory-form" variant="primary" size="md" disabled={saving} className="normal-case">
+                {saving ? 'Salvando...' : 'Salvar item'}
               </Button>
             </ModalFooter>
           }
@@ -572,7 +600,7 @@ export function InventoryManager({
                             vai baixar todos. Se for outro sabor ou tamanho, use um produto separado no Cardápio.
                           </ModalAlert>
                         )}
-                        <div className="mt-3 grid grid-cols-2 gap-3">
+                        <div className="mt-3 grid grid-cols-2 items-end gap-3">
                           <label className="text-sm text-neutral-300">
                             Quantidade ({form.unit})
                             <Input className="mt-1" value={draft.base} inputMode="decimal"
@@ -626,8 +654,8 @@ export function InventoryManager({
               <Button variant="secondary" size="md" onClick={() => setMovementItem(null)} className="normal-case">
                 Cancelar
               </Button>
-              <Button type="submit" form="movement-form" variant="primary" size="md" className="normal-case">
-                Registrar
+              <Button type="submit" form="movement-form" variant="primary" size="md" disabled={submittingMovement} className="normal-case">
+                {submittingMovement ? 'Registrando...' : 'Registrar'}
               </Button>
             </ModalFooter>
           }
@@ -641,6 +669,34 @@ export function InventoryManager({
                 <option value="adjustment">Ajuste de inventário</option>
               </Select>
             </FieldGroup>
+            {movementType === 'adjustment' && (
+              <FieldGroup label="Direção do ajuste">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdjustmentDirection('add')}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                      adjustmentDirection === 'add'
+                        ? 'border-brand-400 bg-brand-400/15 text-brand-300'
+                        : 'border-border text-neutral-400 hover:text-ink'
+                    }`}
+                  >
+                    + Somar ao saldo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdjustmentDirection('subtract')}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                      adjustmentDirection === 'subtract'
+                        ? 'border-red-400 bg-red-500/15 text-red-300'
+                        : 'border-border text-neutral-400 hover:text-ink'
+                    }`}
+                  >
+                    − Abater do saldo
+                  </button>
+                </div>
+              </FieldGroup>
+            )}
             <FieldGroup label={`Quantidade (${movementItem.unit})`}>
               <Input value={movementQuantity} onChange={(e) => setMovementQuantity(e.target.value)} inputMode="decimal" />
             </FieldGroup>

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { registerEscapeHandler } from '@/lib/ui/overlay-lock';
 import { useOverlayLock } from '@/lib/ui/use-overlay-lock';
 import { useIsMobile } from '@/lib/ui/use-is-mobile';
 
@@ -101,7 +102,6 @@ export function Modal({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
       if (e.key !== 'Tab' || !trapFocus) return;
       const controls = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]'
@@ -119,7 +119,7 @@ export function Modal({
         first.focus();
       }
     },
-    [onClose, trapFocus]
+    [trapFocus]
   );
 
   useEffect(() => setMounted(true), []);
@@ -127,7 +127,7 @@ export function Modal({
   useEffect(() => {
     if (!mounted || !open || !trapFocus) return;
     const previousFocus = document.activeElement;
-    panelRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    panelRef.current?.focus({ preventScroll: true });
     return () => {
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     };
@@ -135,11 +135,17 @@ export function Modal({
 
   useEffect(() => {
     if (!open) return;
-    document.addEventListener('keydown', handleKeyDown);
+    const unregisterEscape = registerEscapeHandler(onClose);
+    if (trapFocus) {
+      document.addEventListener('keydown', handleKeyDown);
+    }
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      unregisterEscape();
+      if (trapFocus) {
+        document.removeEventListener('keydown', handleKeyDown);
+      }
     };
-  }, [open, handleKeyDown]);
+  }, [open, onClose, trapFocus, handleKeyDown]);
 
   if (!mounted) return null;
 
@@ -172,9 +178,9 @@ export function Modal({
 
           <motion.div
             ref={panelRef}
-            tabIndex={trapFocus ? -1 : undefined}
+            tabIndex={-1}
             className={cn(
-              'relative z-10 flex w-full min-h-0 touch-manipulation flex-col overflow-hidden',
+              'relative z-10 flex w-full min-h-0 touch-manipulation flex-col overflow-hidden outline-none',
               'border border-border bg-neutral-950',
               'shadow-[0_32px_64px_-12px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.06)_inset]',
               isSheet
@@ -209,7 +215,7 @@ export function Modal({
                 <div
                   className={cn(
                     'flex items-start justify-between gap-4',
-                    (headerActions || !hideCloseButton) && 'pr-[4.5rem] sm:pr-14'
+                    headerActions ? 'pr-24 sm:pr-24' : !hideCloseButton && 'pr-12'
                   )}
                 >
                   <div className="min-w-0">
@@ -252,7 +258,7 @@ export function Modal({
               className={cn(
                 'min-h-0 flex-1 overscroll-contain text-ink [-webkit-overflow-scrolling:touch]',
                 !hero && 'px-4 py-4 sm:px-6 sm:py-5',
-                bodyClassName?.includes('overflow-hidden') ? 'overflow-hidden' : 'overflow-y-auto',
+                /(?:^|\s)overflow-hidden(?:\s|$)/.test(bodyClassName ?? '') ? 'overflow-hidden' : 'overflow-y-auto',
                 bodyClassName
               )}
             >

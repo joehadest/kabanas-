@@ -219,20 +219,26 @@ export function SmartPricingClient({
   };
 
   const handleDeleteIngredient = async (ingredient: PricingIngredient) => {
-    if (persistenceMode === 'supabase') {
-      await deleteIngredientDb(createClient(), ingredient.id, userId);
+    try {
+      if (persistenceMode === 'supabase') {
+        await deleteIngredientDb(createClient(), ingredient.id, userId);
+      }
+      setDataset((prev) => {
+        const nextDataset: SmartPricingDataset = {
+          ...prev,
+          ingredients: prev.ingredients.filter((item) => item.id !== ingredient.id),
+          products: prev.products.map((prod) => ({
+            ...prod,
+            ingredients: prod.ingredients.filter((line) => line.ingredient_id !== ingredient.id),
+          })),
+        };
+        syncLocal(nextDataset);
+        return nextDataset;
+      });
+      showToast('Insumo excluído e produtos recalculados.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Não foi possível excluir o insumo.', 'error');
     }
-    const nextDataset: SmartPricingDataset = {
-      ...dataset,
-      ingredients: dataset.ingredients.filter((item) => item.id !== ingredient.id),
-      products: dataset.products.map((prod) => ({
-        ...prod,
-        ingredients: prod.ingredients.filter((line) => line.ingredient_id !== ingredient.id),
-      })),
-    };
-    setDataset(nextDataset);
-    syncLocal(nextDataset);
-    showToast('Insumo excluído e produtos recalculados.', 'info');
   };
 
   const handleSaveEquipment = async (equipment: PricingEquipment) => {
@@ -251,20 +257,26 @@ export function SmartPricingClient({
   };
 
   const handleDeleteEquipment = async (equipment: PricingEquipment) => {
-    if (persistenceMode === 'supabase') {
-      await deleteEquipmentDb(createClient(), equipment.id, userId);
+    try {
+      if (persistenceMode === 'supabase') {
+        await deleteEquipmentDb(createClient(), equipment.id, userId);
+      }
+      setDataset((prev) => {
+        const nextDataset: SmartPricingDataset = {
+          ...prev,
+          equipments: prev.equipments.filter((item) => item.id !== equipment.id),
+          products: prev.products.map((prod) => ({
+            ...prod,
+            equipments: prod.equipments.filter((line) => line.equipment_id !== equipment.id),
+          })),
+        };
+        syncLocal(nextDataset);
+        return nextDataset;
+      });
+      showToast('Equipamento excluído.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Não foi possível excluir o equipamento.', 'error');
     }
-    const nextDataset: SmartPricingDataset = {
-      ...dataset,
-      equipments: dataset.equipments.filter((item) => item.id !== equipment.id),
-      products: dataset.products.map((prod) => ({
-        ...prod,
-        equipments: prod.equipments.filter((line) => line.equipment_id !== equipment.id),
-      })),
-    };
-    setDataset(nextDataset);
-    syncLocal(nextDataset);
-    showToast('Equipamento excluído.', 'info');
   };
 
   const handleSaveLaborRole = async (role: PricingLaborRole) => {
@@ -283,20 +295,26 @@ export function SmartPricingClient({
   };
 
   const handleDeleteLaborRole = async (role: PricingLaborRole) => {
-    if (persistenceMode === 'supabase') {
-      await deleteLaborRoleDb(createClient(), role.id, userId);
+    try {
+      if (persistenceMode === 'supabase') {
+        await deleteLaborRoleDb(createClient(), role.id, userId);
+      }
+      setDataset((prev) => {
+        const nextDataset: SmartPricingDataset = {
+          ...prev,
+          laborRoles: prev.laborRoles.filter((item) => item.id !== role.id),
+          products: prev.products.map((prod) => ({
+            ...prod,
+            labor: prod.labor.filter((line) => line.labor_role_id !== role.id),
+          })),
+        };
+        syncLocal(nextDataset);
+        return nextDataset;
+      });
+      showToast('Função excluída.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Não foi possível excluir a função.', 'error');
     }
-    const nextDataset: SmartPricingDataset = {
-      ...dataset,
-      laborRoles: dataset.laborRoles.filter((item) => item.id !== role.id),
-      products: dataset.products.map((prod) => ({
-        ...prod,
-        labor: prod.labor.filter((line) => line.labor_role_id !== role.id),
-      })),
-    };
-    setDataset(nextDataset);
-    syncLocal(nextDataset);
-    showToast('Função excluída.', 'info');
   };
 
   const handleSaveFixedCost = async (cost: PricingFixedCost) => {
@@ -315,16 +333,22 @@ export function SmartPricingClient({
   };
 
   const handleDeleteFixedCost = async (cost: PricingFixedCost) => {
-    if (persistenceMode === 'supabase') {
-      await deleteFixedCostDb(createClient(), cost.id, userId);
+    try {
+      if (persistenceMode === 'supabase') {
+        await deleteFixedCostDb(createClient(), cost.id, userId);
+      }
+      setDataset((prev) => {
+        const nextDataset = {
+          ...prev,
+          fixedCosts: prev.fixedCosts.filter((item) => item.id !== cost.id),
+        };
+        syncLocal(nextDataset);
+        return nextDataset;
+      });
+      showToast('Conta fixa removida.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Não foi possível remover a conta fixa.', 'error');
     }
-    const nextDataset = {
-      ...dataset,
-      fixedCosts: dataset.fixedCosts.filter((item) => item.id !== cost.id),
-    };
-    setDataset(nextDataset);
-    syncLocal(nextDataset);
-    showToast('Conta fixa removida.', 'info');
   };
 
   const handleSaveProduct = async (product: PricingProduct) => {
@@ -349,32 +373,42 @@ export function SmartPricingClient({
     // Arredonda para cima no centavo para garantir margem >= meta exata (evita ficar em 24,98%)
     const rounded = Math.ceil(suggestedPrice * 100 - 1e-9) / 100;
     const updated: PricingProduct = { ...target, current_price: rounded };
-    if (persistenceMode === 'supabase') {
-      await persistProduct(createClient(), updated);
+    try {
+      if (persistenceMode === 'supabase') {
+        await persistProduct(createClient(), updated);
+      }
+      setDataset((prev) => {
+        const nextDataset = {
+          ...prev,
+          products: prev.products.map((p) => (p.id === productId ? updated : p)),
+        };
+        syncLocal(nextDataset);
+        return nextDataset;
+      });
+      showToast(`Preço de "${target.name}" atualizado para ${formatCurrency(rounded)}!`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Não foi possível atualizar o preço.', 'error');
     }
-    setDataset((prev) => {
-      const nextDataset = {
-        ...prev,
-        products: prev.products.map((p) => (p.id === productId ? updated : p)),
-      };
-      syncLocal(nextDataset);
-      return nextDataset;
-    });
-    showToast(`Preço de "${target.name}" atualizado para ${formatCurrency(rounded)}!`, 'success');
   };
 
   const handleDeleteProduct = async (product: PricingProduct) => {
-    if (persistenceMode === 'supabase') {
-      await deleteProductDb(createClient(), product.id, userId);
+    try {
+      if (persistenceMode === 'supabase') {
+        await deleteProductDb(createClient(), product.id, userId);
+      }
+      setDataset((prev) => {
+        const remaining = prev.products.filter((item) => item.id !== product.id);
+        const nextDataset = { ...prev, products: remaining };
+        syncLocal(nextDataset);
+        if (selectedTechProductId === product.id) {
+          setSelectedTechProductId(remaining[0]?.id ?? null);
+        }
+        return nextDataset;
+      });
+      showToast('Produto excluído.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Não foi possível excluir o produto.', 'error');
     }
-    const remaining = dataset.products.filter((item) => item.id !== product.id);
-    const nextDataset = { ...dataset, products: remaining };
-    setDataset(nextDataset);
-    syncLocal(nextDataset);
-    if (selectedTechProductId === product.id) {
-      setSelectedTechProductId(remaining[0]?.id ?? null);
-    }
-    showToast('Produto excluído.', 'info');
   };
 
   const jumpToProductEditor = (productId: string) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
@@ -76,11 +76,11 @@ export function FloatingToast({ toast, onClose, durationMs }: FloatingToastProps
 export function useFloatingToast() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  const showToast = (text: string, variant: ToastVariant = 'success') => {
+  const showToast = useCallback((text: string, variant: ToastVariant = 'success') => {
     setToast({ id: Date.now(), text, variant });
-  };
+  }, []);
 
-  const clearToast = () => setToast(null);
+  const clearToast = useCallback(() => setToast(null), []);
 
   return { toast, showToast, clearToast };
 }

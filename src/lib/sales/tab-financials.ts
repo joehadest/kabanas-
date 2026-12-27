@@ -52,7 +52,7 @@ export function calculateTabFinancials(
   const serviceAmount = (subtotal * Number(tab.service_rate || 0)) / 100;
   const coverTotal = Number(tab.cover_charge || 0) * Number(tab.guest_count || 0);
   const discount = Number(tab.discount_amount || 0);
-  const total = subtotal + serviceAmount + coverTotal - discount;
+  const total = Math.max(0, subtotal + serviceAmount + coverTotal - discount);
 
   const paymentFees = payments.reduce(
     (sum, payment) => sum + Number(payment.amount) * (Number(payment.fee_rate || 0) / 100),

@@ -48,3 +48,30 @@ export function subscribeOverlayLock(listener: OverlayListener) {
     listeners.delete(listener);
   };
 }
+
+const escapeStack: Array<() => void> = [];
+let escapeListenerAttached = false;
+
+function handleGlobalEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || escapeStack.length === 0) return;
+  const top = escapeStack[escapeStack.length - 1];
+  top?.();
+}
+
+/** Garante que pressionar Escape feche apenas o modal/dialog no topo da pilha. */
+export function registerEscapeHandler(handler: () => void) {
+  if (typeof document === 'undefined') return () => {};
+  escapeStack.push(handler);
+  if (!escapeListenerAttached) {
+    document.addEventListener('keydown', handleGlobalEscape);
+    escapeListenerAttached = true;
+  }
+  return () => {
+    const idx = escapeStack.lastIndexOf(handler);
+    if (idx !== -1) escapeStack.splice(idx, 1);
+    if (escapeStack.length === 0 && escapeListenerAttached) {
+      document.removeEventListener('keydown', handleGlobalEscape);
+      escapeListenerAttached = false;
+    }
+  };
+}

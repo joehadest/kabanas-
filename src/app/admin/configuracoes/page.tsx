@@ -2,15 +2,10 @@ import { createClient } from '@/lib/supabase/server';
 import { getActiveStore } from '@/lib/data/get-store';
 import { PaymentSettings } from '@/components/admin/PaymentSettings';
 import { StoreSettingsForm } from '@/components/shared/StoreSettingsForm';
-import { PageContainer } from '@/components/ui/page-layout';
+import { PageContainer, PageHeader } from '@/components/ui/page-layout';
+import { currentMonthKey } from '@/lib/utils/format';
 
 export const revalidate = 0;
-
-function currentMonthKey() {
-  const date = new Date();
-  date.setDate(1);
-  return date.toISOString().slice(0, 10);
-}
 
 export default async function ConfiguracoesPage() {
   const store = await getActiveStore();
@@ -44,11 +39,20 @@ export default async function ConfiguracoesPage() {
   const profitGoal = goals?.find((goal) => goal.goal_type === 'profit')?.amount ?? 0;
 
   return (
-    <>
-      <PageContainer className="max-w-5xl pb-0 sm:pb-0">
-        <StoreSettingsForm store={store} />
-      </PageContainer>
+    <PageContainer className="max-w-5xl space-y-10">
+      <div>
+        <PageHeader
+          eyebrow="Ajustes gerais"
+          title="Loja, taxas e ajustes"
+          description="Dados do estabelecimento, entrega, taxas de pagamento, impostos padrão e metas mensais."
+        />
+        <div className="mt-8">
+          <StoreSettingsForm store={store} />
+        </div>
+      </div>
+
       <PaymentSettings
+        embedded
         storeId={store.id}
         taxRegime={storeRow?.tax_regime ?? 'MEI'}
         defaultTaxRate={Number(storeRow?.default_tax_rate ?? 0)}
@@ -58,6 +62,6 @@ export default async function ConfiguracoesPage() {
         profitGoal={Number(profitGoal)}
         initialPayments={payments ?? []}
       />
-    </>
+    </PageContainer>
   );
 }

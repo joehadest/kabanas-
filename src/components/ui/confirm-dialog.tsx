@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { registerEscapeHandler } from '@/lib/ui/overlay-lock';
 import { useOverlayLock } from '@/lib/ui/use-overlay-lock';
 import { useIsMobile } from '@/lib/ui/use-is-mobile';
 
@@ -36,13 +37,9 @@ export function ConfirmDialog({
 
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !confirming) onCancel();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return registerEscapeHandler(() => {
+      if (!confirming) onCancel();
+    });
   }, [open, confirming, onCancel]);
 
   if (!open || typeof document === 'undefined') return null;
@@ -50,7 +47,7 @@ export function ConfirmDialog({
   return createPortal(
     <div
       className={cn(
-        'fixed inset-0 z-[100] flex p-4',
+        'fixed inset-0 z-[110] flex p-4',
         isMobile ? 'items-end justify-center px-0 pb-0' : 'items-center justify-center'
       )}
       role="dialog"
@@ -92,7 +89,7 @@ export function ConfirmDialog({
             disabled={confirming}
             className={cn(
               'min-h-11 w-full normal-case sm:min-h-0 sm:w-auto',
-              destructive && 'bg-red-600 hover:bg-red-500'
+              destructive && 'bg-red-600 text-white hover:bg-red-500'
             )}
           >
             {confirming ? 'Aguarde...' : confirmLabel}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useRealtimeOrders } from '@/hooks/useRealtimeOrders';
 import { OrderCard } from './OrderCard';
 import { ORDER_STATUS_LABEL, type Order, type OrderStatus } from '@/lib/types/database';
@@ -25,6 +26,7 @@ export function KanbanBoard({ storeId, initialOrders }: Props) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const { orders, updateStatus } = useRealtimeOrders({ storeId, initialOrders, soundEnabled });
   const [flashNewOrder, setFlashNewOrder] = useState(false);
+  const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const prevCount = useRef(orders.length);
 
   useEffect(() => {
@@ -53,7 +55,7 @@ export function KanbanBoard({ storeId, initialOrders }: Props) {
           onClick={() => setSoundEnabled((v) => !v)}
           className={clsx(
             'border px-3 py-2 text-xs font-bold transition-all active:scale-95',
-            soundEnabled ? 'border-brand-500 bg-brand-400 text-neutral-950' : 'border-[#bcb7aa] text-neutral-400 hover:border-neutral-600'
+            soundEnabled ? 'border-brand-500 bg-brand-400 text-neutral-950' : 'border-border text-neutral-400 hover:border-neutral-600'
           )}
         >
           {soundEnabled ? '🔔 Som ativado' : '🔕 Som desativado'}
@@ -71,11 +73,11 @@ export function KanbanBoard({ storeId, initialOrders }: Props) {
           {COLUMNS.map((status) => {
             const columnOrders = activeOrders.filter((o) => o.status === status);
             return (
-              <div key={status} className="flex w-80 shrink-0 flex-col border border-border bg-surface-elevated shadow-[0_4px_0_rgba(28,29,26,0.06)]">
+              <div key={status} className="flex w-80 shrink-0 flex-col rounded-2xl border border-border bg-surface-elevated shadow-card">
                 <div className="flex items-center gap-2 border-b border-border px-4 py-3">
                   <span className={clsx('h-2 w-2 rounded-full', COLUMN_DOT[status])} />
                   <h2 className="font-serif text-lg font-bold text-ink">{ORDER_STATUS_LABEL[status]}</h2>
-                  <span className="ml-auto flex h-6 min-w-6 items-center justify-center bg-[#e5e2d8] px-1.5 text-xs font-bold text-neutral-400">
+                  <span className="ml-auto flex h-6 min-w-6 items-center justify-center rounded-md bg-white/10 px-1.5 text-xs font-bold text-neutral-300">
                     {columnOrders.length}
                   </span>
                 </div>
@@ -89,7 +91,7 @@ export function KanbanBoard({ storeId, initialOrders }: Props) {
                         order={order}
                         index={idx}
                         onAdvance={updateStatus}
-                        onCancel={(id) => updateStatus(id, 'cancelled')}
+                        onCancel={(id) => setPendingCancelId(id)}
                       />
                     ))
                   )}
@@ -99,6 +101,19 @@ export function KanbanBoard({ storeId, initialOrders }: Props) {
           })}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingCancelId !== null}
+        title="Cancelar pedido"
+        description="Tem certeza que deseja cancelar este pedido? O cliente verá o pedido como cancelado."
+        confirmLabel="Cancelar pedido"
+        destructive
+        onCancel={() => setPendingCancelId(null)}
+        onConfirm={() => {
+          if (pendingCancelId) void updateStatus(pendingCancelId, 'cancelled');
+          setPendingCancelId(null);
+        }}
+      />
     </div>
   );
 }

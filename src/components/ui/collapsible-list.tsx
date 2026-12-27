@@ -60,7 +60,7 @@ export function CollapsibleSection({
               <p className="text-xs text-neutral-500">
                 {subtitle}
                 {subtitle && count !== undefined ? ' · ' : ''}
-                {count !== undefined ? `${count} item${count !== 1 ? 's' : ''}` : ''}
+                {count !== undefined ? `${count} ${count === 1 ? 'item' : 'itens'}` : ''}
               </p>
             )}
           </div>
@@ -124,18 +124,18 @@ export function ShowMoreToggle({
   onToggle: () => void;
   className?: string;
 }) {
-  if (hiddenCount <= 0 && !showingAll) return null;
+  if (hiddenCount <= 0) return null;
 
   return (
     <button
       type="button"
       onClick={onToggle}
       className={cn(
-        'col-span-full rounded-xl border border-dashed border-border py-2.5 text-xs font-bold uppercase tracking-wide text-neutral-500 transition-colors hover:border-brand-400 hover:text-brand-300',
+        'col-span-full w-full rounded-xl border border-dashed border-border px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wide text-neutral-500 transition-colors hover:border-brand-400 hover:text-brand-300',
         className
       )}
     >
-      {showingAll ? 'Mostrar menos' : `Ver mais ${hiddenCount} item${hiddenCount > 1 ? 's' : ''}`}
+      {showingAll ? 'Mostrar menos' : `Ver mais ${hiddenCount} ${hiddenCount === 1 ? 'item' : 'itens'}`}
     </button>
   );
 }

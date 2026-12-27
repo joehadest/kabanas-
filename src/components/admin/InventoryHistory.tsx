@@ -234,9 +234,9 @@ export function InventoryHistory({ item, rules, onClose }: Props) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-border bg-neutral-900 p-3">
+    <div className="min-w-0 rounded-xl border border-border bg-neutral-900 p-3">
       <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-neutral-500">{label}</p>
-      <p className="mt-1 text-sm font-bold text-ink">{value}</p>
+      <p className="mt-1 break-words text-sm font-bold text-ink">{value}</p>
     </div>
   );
 }

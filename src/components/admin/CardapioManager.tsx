@@ -54,36 +54,40 @@ function ProductRow({ product, onClick }: { product: Product; onClick: () => voi
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface-elevated px-3 py-2.5 text-left transition-all hover:border-brand-400 hover:shadow-card active:scale-[0.99]"
+      className="flex w-full items-start gap-3 rounded-xl border border-border bg-surface-elevated p-3 text-left transition-all hover:border-brand-400 hover:shadow-card active:scale-[0.99]"
     >
       {product.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={product.image_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+        <img src={product.image_url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
       ) : (
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-[10px] font-bold uppercase text-neutral-500">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-[10px] font-bold uppercase text-neutral-500">
           {product.name.slice(0, 2)}
         </div>
       )}
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{product.name}</p>
-        <p className="text-xs font-bold text-brand-300">{formatCurrency(product.price)}</p>
-      </div>
-      {profit && (
-        <div className="hidden shrink-0 text-right sm:block">
-          <p className={clsx('text-xs font-bold', profit.net >= 0 ? 'text-brand-300' : 'text-red-400')}>
-            {formatCurrency(profit.net)}
-          </p>
-          <p className="text-[10px] text-neutral-500">{profit.margin.toFixed(0)}% margem</p>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{product.name}</p>
+          <span
+            className={clsx(
+              'shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide',
+              status.className
+            )}
+          >
+            {status.label}
+          </span>
         </div>
-      )}
-      <span
-        className={clsx(
-          'shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide',
-          status.className
-        )}
-      >
-        {status.label}
-      </span>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <p className="text-xs font-bold tabular-nums text-brand-300">{formatCurrency(product.price)}</p>
+          {profit && (
+            <p className="text-[11px] tabular-nums text-neutral-400">
+              <span className={clsx('font-semibold', profit.net >= 0 ? 'text-brand-300' : 'text-red-400')}>
+                {formatCurrency(profit.net)}
+              </span>{' '}
+              <span className="text-neutral-500">({profit.margin.toFixed(0)}%)</span>
+            </p>
+          )}
+        </div>
+      </div>
     </button>
   );
 }
@@ -321,7 +325,10 @@ export function CardapioManager({ storeId, defaultTaxRate, initialCategories, in
               />
               <div>
                 <h2 className="font-serif text-lg font-bold text-ink">Sem categoria</h2>
-                <p className="text-xs text-neutral-500">{productsByCategory.uncategorized.length} produtos</p>
+                <p className="text-xs text-neutral-500">
+                  {productsByCategory.uncategorized.length}{' '}
+                  {productsByCategory.uncategorized.length === 1 ? 'produto' : 'produtos'}
+                </p>
               </div>
             </button>
             {(normalizedSearch.length > 0 || expanded.has('__none__')) && (

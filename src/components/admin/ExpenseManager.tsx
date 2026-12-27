@@ -1,9 +1,9 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { formatCurrency, parseDecimal } from '@/lib/utils/format';
+import { formatCurrency, localDateKey, parseDecimal } from '@/lib/utils/format';
 import { Button } from '@/components/ui/button';
 import { FloatingToast, useFloatingToast } from '@/components/ui/floating-toast';
 import { FieldGroup, Input, Select } from '@/components/ui/input';
@@ -30,22 +30,31 @@ export function ExpenseManager({ storeId, categories, expenses: initialExpenses 
   const { toast, showToast, clearToast } = useFloatingToast();
   const [expenses, setExpenses] = useState(initialExpenses);
   const expensesList = useLimitedList(expenses);
+  const listRef = useRef<HTMLDivElement>(null);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(() => localDateKey());
   const [categoryId, setCategoryId] = useState(categories[0]?.id || '');
   const [type, setType] = useState('variable');
   const [recurrence, setRecurrence] = useState('once');
+  const [submitting, setSubmitting] = useState(false);
+  const [payingId, setPayingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Props['expenses'][number] | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submitting) return;
     const value = parseDecimal(amount);
     if (!description.trim() || !Number.isFinite(value) || value <= 0) {
       showToast('Informe descrição e valor válido.', 'error');
       return;
     }
+    if (!dueDate) {
+      showToast('Informe a data de vencimento.', 'error');
+      return;
+    }
+    setSubmitting(true);
     const { data, error } = await createClient()
       .from('expenses')
       .insert({
@@ -59,6 +68,7 @@ export function ExpenseManager({ storeId, categories, expenses: initialExpenses 
       })
       .select('*, expense_categories(name)')
       .single();
+    setSubmitting(false);
     if (error || !data) {
       showToast('Não foi possível salvar a despesa.', 'error');
       return;
@@ -66,18 +76,23 @@ export function ExpenseManager({ storeId, categories, expenses: initialExpenses 
     setExpenses((previous) => [data, ...previous]);
     setDescription('');
     setAmount('');
+    listRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     showToast('Despesa adicionada à agenda.', 'success');
   };
 
   const pay = async (id: string) => {
-    const { error } = await createClient().from('expenses').update({ paid_at: new Date().toISOString() }).eq('id', id);
+    if (payingId === id) return;
+    setPayingId(id);
+    const paidAt = new Date().toISOString();
+    const { error } = await createClient().from('expenses').update({ paid_at: paidAt }).eq('id', id);
+    setPayingId(null);
     if (error) {
       showToast('Não foi possível marcar como paga.', 'error');
       return;
     }
     setExpenses((previous) =>
       previous.map((expense) =>
-        expense.id === id ? { ...expense, paid_at: new Date().toISOString() } : expense
+        expense.id === id ? { ...expense, paid_at: paidAt } : expense
       )
     );
     showToast('Despesa marcada como paga.', 'success');
@@ -97,11 +112,18 @@ export function ExpenseManager({ storeId, categories, expenses: initialExpenses 
     showToast('Despesa removida.', 'success');
   };
 
+  const toggleExpenses = () => {
+    if (expensesList.showAll) {
+      listRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    expensesList.toggle();
+  };
+
   return (
     <PageContainer className="max-w-6xl">
       <PageHeader eyebrow="Contas a pagar" title="Despesas sob controle" />
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[0.85fr_1.15fr] lg:items-start">
         <Panel title="Nova despesa" noPadding>
           <form onSubmit={submit} className="space-y-4 p-5">
             <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Aluguel da loja" />
@@ -126,18 +148,36 @@ export function ExpenseManager({ storeId, categories, expenses: initialExpenses 
             <FieldGroup label="Vencimento">
               <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </FieldGroup>
-            <Button type="submit" variant="primary" size="lg" fullWidth>
-              Adicionar despesa
+            <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+              {submitting ? 'Adicionando...' : 'Adicionar despesa'}
             </Button>
           </form>
         </Panel>
 
-        <Panel title="Agenda financeira" noPadding>
+        <Panel
+          title="Agenda financeira"
+          action={
+            expenses.length > 0 ? (
+              <span className="shrink-0 self-center text-xs font-medium text-neutral-400">
+                {expensesList.visible.length} de {expenses.length}
+              </span>
+            ) : undefined
+          }
+          noPadding
+          className="flex flex-col"
+          bodyClassName="flex min-h-0 flex-col"
+        >
           {expenses.length ? (
             <>
-              <div className="divide-y divide-border">
+              <div
+                ref={listRef}
+                className="max-h-[min(60dvh,540px)] divide-y divide-border overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch]"
+              >
                 {expensesList.visible.map((expense) => (
-                  <div key={expense.id} className="flex items-center gap-3 p-4 transition-colors hover:bg-white/5 sm:gap-4">
+                  <div
+                    key={expense.id}
+                    className="flex flex-col gap-2.5 p-4 transition-colors hover:bg-white/5 sm:flex-row sm:items-center sm:gap-4"
+                  >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-ink">{expense.description}</p>
                       <p className="mt-1 text-xs text-neutral-500">
@@ -148,36 +188,44 @@ export function ExpenseManager({ storeId, categories, expenses: initialExpenses 
                         {expense.recurrence === 'monthly' ? 'mensal' : expense.recurrence === 'weekly' ? 'semanal' : 'única'}
                       </p>
                     </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-semibold text-red-400">{formatCurrency(expense.amount)}</p>
-                      {expense.paid_at ? (
-                        <span className="inline-block rounded-lg bg-brand-400/10 px-2 py-0.5 text-xs font-bold text-brand-300">Paga</span>
-                      ) : (
-                        <button
-                          onClick={() => pay(expense.id)}
-                          className="mt-1 text-xs font-bold text-brand-300 underline-offset-2 hover:underline"
-                        >
-                          Marcar como paga
-                        </button>
-                      )}
+                    <div className="flex items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
+                      <div className="text-left sm:text-right">
+                        <p className="font-semibold tabular-nums text-red-400">{formatCurrency(expense.amount)}</p>
+                        {expense.paid_at ? (
+                          <span className="inline-block rounded-lg bg-brand-400/10 px-2 py-0.5 text-xs font-bold text-brand-300">Paga</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={payingId === expense.id}
+                            onClick={() => pay(expense.id)}
+                            className="mt-1 text-xs font-bold text-brand-300 underline-offset-2 hover:underline disabled:opacity-50"
+                          >
+                            {payingId === expense.id ? 'Salvando...' : 'Marcar como paga'}
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        title="Excluir despesa"
+                        onClick={() => setPendingDelete(expense)}
+                        className="shrink-0 rounded-lg p-2 text-red-400 transition-colors hover:bg-red-500/10"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      title="Excluir despesa"
-                      onClick={() => setPendingDelete(expense)}
-                      className="shrink-0 rounded-lg p-2 text-red-400 transition-colors hover:bg-red-500/10"
-                    >
-                      <Trash2 size={16} />
-                    </button>
                   </div>
                 ))}
               </div>
-              <ShowMoreToggle
-                hiddenCount={expensesList.hiddenCount}
-                showingAll={expensesList.showAll}
-                onToggle={expensesList.toggle}
-                className="mx-4 mb-4"
-              />
+              {(expensesList.hiddenCount > 0 || expensesList.showAll) && (
+                <div className="border-t border-border bg-black/20 p-3 sm:px-4">
+                  <ShowMoreToggle
+                    hiddenCount={expensesList.hiddenCount}
+                    showingAll={expensesList.showAll}
+                    onToggle={toggleExpenses}
+                    className="w-full px-4"
+                  />
+                </div>
+              )}
             </>
           ) : (
             <p className="p-7 text-sm text-neutral-500">Nenhuma despesa cadastrada.</p>

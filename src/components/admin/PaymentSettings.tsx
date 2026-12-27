@@ -11,7 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { formatCurrency, parseDecimal } from '@/lib/utils/format';
+import { currentMonthKey, formatCurrency, parseDecimal } from '@/lib/utils/format';
 import { Button } from '@/components/ui/button';
 import { FloatingToast, useFloatingToast } from '@/components/ui/floating-toast';
 import { FieldGroup, Input, Select } from '@/components/ui/input';
@@ -28,6 +28,7 @@ interface PaymentMethod {
 }
 
 interface Props {
+  embedded?: boolean;
   storeId: string;
   taxRegime: string;
   defaultTaxRate: number;
@@ -55,13 +56,16 @@ function paymentIcon(name: string) {
   return Wallet;
 }
 
-function currentMonthKey() {
-  const date = new Date();
-  date.setDate(1);
-  return date.toISOString().slice(0, 10);
+function monthEyebrowLabel(): string {
+  const [year, month] = currentMonthKey().split('-').map(Number);
+  return new Date(year, (month || 1) - 1, 15).toLocaleDateString('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 export function PaymentSettings({
+  embedded = false,
   storeId,
   taxRegime: initialTaxRegime,
   defaultTaxRate: initialDefaultTaxRate,
@@ -94,15 +98,22 @@ export function PaymentSettings({
     activePayments.length > 0
       ? activePayments.reduce((sum, payment) => sum + Number(payment.fee_rate), 0) / activePayments.length
       : 0;
+  const parsedTaxRate = parseDecimal(defaultTaxRate);
+  const safeTaxRate = Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 ? parsedTaxRate : 0;
 
   const saveTaxSettings = async (event: FormEvent) => {
     event.preventDefault();
+    const rate = parseDecimal(defaultTaxRate);
+    if (defaultTaxRate.trim() !== '' && (!Number.isFinite(rate) || rate < 0 || rate > 100)) {
+      showToast('Informe uma alíquota válida entre 0% e 100%.', 'error');
+      return;
+    }
     setSavingTax(true);
     const { error } = await createClient()
       .from('store_settings')
       .update({
         tax_regime: taxRegime,
-        default_tax_rate: Number.isFinite(parseDecimal(defaultTaxRate)) ? parseDecimal(defaultTaxRate) : 0,
+        default_tax_rate: Number.isFinite(rate) && rate >= 0 ? rate : 0,
       })
       .eq('id', storeId);
     setSavingTax(false);
@@ -115,12 +126,22 @@ export function PaymentSettings({
 
   const saveRestaurantDefaults = async (event: FormEvent) => {
     event.preventDefault();
+    const service = parseDecimal(defaultServiceRate);
+    const cover = parseDecimal(defaultCoverCharge);
+    if (defaultServiceRate.trim() !== '' && (!Number.isFinite(service) || service < 0 || service > 100)) {
+      showToast('Informe uma taxa de serviço entre 0% e 100%.', 'error');
+      return;
+    }
+    if (defaultCoverCharge.trim() !== '' && (!Number.isFinite(cover) || cover < 0)) {
+      showToast('Informe um couvert válido (maior ou igual a zero).', 'error');
+      return;
+    }
     setSavingRestaurant(true);
     const { error } = await createClient()
       .from('store_settings')
       .update({
-        default_service_rate: Number.isFinite(parseDecimal(defaultServiceRate)) ? parseDecimal(defaultServiceRate) : 0,
-        default_cover_charge: Number.isFinite(parseDecimal(defaultCoverCharge)) ? parseDecimal(defaultCoverCharge) : 0,
+        default_service_rate: Number.isFinite(service) && service >= 0 ? service : 0,
+        default_cover_charge: Number.isFinite(cover) && cover >= 0 ? cover : 0,
       })
       .eq('id', storeId);
     setSavingRestaurant(false);
@@ -133,35 +154,33 @@ export function PaymentSettings({
 
   const saveGoals = async (event: FormEvent) => {
     event.preventDefault();
-    setSavingGoals(true);
     const month = currentMonthKey();
     const supabase = createClient();
-    const revenue = parseDecimal(revenueGoal);
-    const profit = parseDecimal(profitGoal);
+    const hasRevenue = revenueGoal.trim() !== '';
+    const hasProfit = profitGoal.trim() !== '';
+    const revenue = hasRevenue ? parseDecimal(revenueGoal) : 0;
+    const profit = hasProfit ? parseDecimal(profitGoal) : 0;
 
-    if (revenue <= 0 && profit <= 0) {
-      setSavingGoals(false);
+    if ((hasRevenue && (!Number.isFinite(revenue) || revenue < 0)) || (hasProfit && (!Number.isFinite(profit) || profit < 0))) {
+      showToast('Informe valores válidos (maiores ou iguais a zero) para as metas.', 'error');
+      return;
+    }
+    if (!hasRevenue && !hasProfit && initialRevenueGoal === 0 && initialProfitGoal === 0) {
       showToast('Informe ao menos uma meta com valor maior que zero.', 'info');
       return;
     }
 
-    const ops = [];
-    if (revenue > 0) {
-      ops.push(
-        supabase.from('financial_goals').upsert(
-          { store_id: storeId, goal_type: 'revenue', amount: revenue, month },
-          { onConflict: 'store_id,goal_type,month' }
-        )
-      );
-    }
-    if (profit > 0) {
-      ops.push(
-        supabase.from('financial_goals').upsert(
-          { store_id: storeId, goal_type: 'profit', amount: profit, month },
-          { onConflict: 'store_id,goal_type,month' }
-        )
-      );
-    }
+    setSavingGoals(true);
+    const ops = [
+      supabase.from('financial_goals').upsert(
+        { store_id: storeId, goal_type: 'revenue', amount: revenue, month },
+        { onConflict: 'store_id,goal_type,month' }
+      ),
+      supabase.from('financial_goals').upsert(
+        { store_id: storeId, goal_type: 'profit', amount: profit, month },
+        { onConflict: 'store_id,goal_type,month' }
+      ),
+    ];
 
     const results = await Promise.all(ops);
     setSavingGoals(false);
@@ -174,15 +193,25 @@ export function PaymentSettings({
 
   const addPayment = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || addingPayment) return;
+    const parsedFee = fee.trim() === '' ? 0 : parseDecimal(fee);
+    const parsedDays = days.trim() === '' ? 0 : Math.trunc(Number(days));
+    if (!Number.isFinite(parsedFee) || parsedFee < 0 || parsedFee > 100) {
+      showToast('Informe uma taxa entre 0% e 100%.', 'error');
+      return;
+    }
+    if (!Number.isFinite(parsedDays) || parsedDays < 0) {
+      showToast('Informe um prazo válido em dias (0 ou maior).', 'error');
+      return;
+    }
     setAddingPayment(true);
     const { data, error } = await createClient()
       .from('payment_methods')
       .insert({
         store_id: storeId,
         name: name.trim(),
-        fee_rate: Number.isFinite(parseDecimal(fee)) ? parseDecimal(fee) : 0,
-        settlement_days: Number(days) || 0,
+        fee_rate: parsedFee,
+        settlement_days: parsedDays,
       })
       .select('id,name,fee_rate,settlement_days,is_active')
       .single();
@@ -249,15 +278,27 @@ export function PaymentSettings({
     showToast('Forma de pagamento removida.', 'success');
   };
 
-  return (
-    <PageContainer className="max-w-5xl">
-      <PageHeader
-        eyebrow="Configuração financeira"
-        title="Taxas e ajustes"
-        description="Taxas de pagamento, impostos padrão e metas entram automaticamente no lucro real das vendas e nos relatórios."
-      />
+  const content = (
+    <>
+      <div className={cn(embedded && 'border-t border-border pt-8')}>
+        {embedded ? (
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-300">Configuração financeira</p>
+            <h2 className="mt-1 font-serif text-xl font-bold text-ink sm:text-2xl">Taxas, impostos e metas</h2>
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-neutral-400">
+              Taxas de pagamento, impostos padrão e metas entram automaticamente no lucro real das vendas e nos relatórios.
+            </p>
+          </div>
+        ) : (
+          <PageHeader
+            eyebrow="Configuração financeira"
+            title="Taxas e ajustes"
+            description="Taxas de pagamento, impostos padrão e metas entram automaticamente no lucro real das vendas e nos relatórios."
+          />
+        )}
+      </div>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Formas ativas"
           value={activePayments.length}
@@ -272,13 +313,13 @@ export function PaymentSettings({
         />
         <StatCard
           label="Imposto padrão"
-          value={`${parseDecimal(defaultTaxRate)}%`}
+          value={`${safeTaxRate}%`}
           icon={<Target size={18} />}
           tone="success"
         />
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3 items-start">
         <Panel title="Impostos" eyebrow="Padrão da loja" noPadding>
           <form onSubmit={saveTaxSettings} className="space-y-4 p-5">
             <FieldGroup label="Regime tributário">
@@ -301,7 +342,7 @@ export function PaymentSettings({
             <p className="text-xs leading-relaxed text-neutral-500">
               Usada como referência no simulador e ao cadastrar produtos. Cada produto pode ter alíquota própria na precificação.
             </p>
-            <Button type="submit" variant="primary" size="md" disabled={savingTax}>
+            <Button type="submit" variant="primary" size="md" fullWidth disabled={savingTax}>
               {savingTax ? 'Salvando...' : 'Salvar impostos'}
             </Button>
           </form>
@@ -328,13 +369,13 @@ export function PaymentSettings({
             <p className="text-xs leading-relaxed text-neutral-500">
               Aplicados automaticamente ao abrir uma mesa. Podem ser alterados na comanda antes de fechar.
             </p>
-            <Button type="submit" variant="primary" size="md" disabled={savingRestaurant}>
+            <Button type="submit" variant="primary" size="md" fullWidth disabled={savingRestaurant}>
               {savingRestaurant ? 'Salvando...' : 'Salvar padrões de mesa'}
             </Button>
           </form>
         </Panel>
 
-        <Panel title="Metas do mês" eyebrow={new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })} noPadding>
+        <Panel title="Metas do mês" eyebrow={monthEyebrowLabel()} noPadding className="md:col-span-2 xl:col-span-1">
           <form onSubmit={saveGoals} className="space-y-4 p-5">
             <FieldGroup label="Meta de faturamento (R$)">
               <Input
@@ -355,7 +396,7 @@ export function PaymentSettings({
             <p className="text-xs leading-relaxed text-neutral-500">
               Aparecem na visão geral do admin para acompanhar o progresso do mês.
             </p>
-            <Button type="submit" variant="primary" size="md" disabled={savingGoals}>
+            <Button type="submit" variant="primary" size="md" fullWidth disabled={savingGoals}>
               {savingGoals ? 'Salvando...' : 'Salvar metas'}
             </Button>
           </form>
@@ -435,7 +476,12 @@ export function PaymentSettings({
                         defaultValue={payment.fee_rate}
                         onBlur={(e) => {
                           const next = parseDecimal(e.target.value);
-                          if (Number.isFinite(next) && next !== payment.fee_rate) {
+                          if (!Number.isFinite(next) || next < 0 || next > 100) {
+                            e.target.value = String(payment.fee_rate);
+                            showToast('Informe uma taxa entre 0% e 100%.', 'error');
+                            return;
+                          }
+                          if (next !== payment.fee_rate) {
                             updatePayment(payment, { fee_rate: next });
                           }
                         }}
@@ -450,8 +496,13 @@ export function PaymentSettings({
                         inputMode="numeric"
                         defaultValue={payment.settlement_days}
                         onBlur={(e) => {
-                          const next = Number(e.target.value);
-                          if (!Number.isNaN(next) && next !== payment.settlement_days) {
+                          const next = Math.trunc(Number(e.target.value));
+                          if (!Number.isFinite(next) || next < 0) {
+                            e.target.value = String(payment.settlement_days);
+                            showToast('Informe um prazo válido (0 ou maior).', 'error');
+                            return;
+                          }
+                          if (next !== payment.settlement_days) {
                             updatePayment(payment, { settlement_days: next });
                           }
                         }}
@@ -518,6 +569,9 @@ export function PaymentSettings({
       )}
 
       <FloatingToast toast={toast} onClose={clearToast} />
-    </PageContainer>
+    </>
   );
+
+  if (embedded) return content;
+  return <PageContainer className="max-w-5xl">{content}</PageContainer>;
 }

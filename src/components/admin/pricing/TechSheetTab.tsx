@@ -167,7 +167,7 @@ export function TechSheetTab({
 
   const handlePrint = () => {
     setPrintedAt(new Date().toLocaleString('pt-BR'));
-    window.print();
+    requestAnimationFrame(() => window.print());
   };
 
   const handleDownloadPdf = () => {

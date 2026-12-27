@@ -392,7 +392,7 @@ export function ResourcesTab({
       </Panel>
 
       {/* 2. Equipamentos e Equipe */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <Panel
           eyebrow="Gás, energia e carvão"
           title="Equipamentos do bar e cozinha"

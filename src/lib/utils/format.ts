@@ -1,5 +1,25 @@
 export function formatCurrency(value: number): string {
-  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const safe = Number.isFinite(value) ? (Math.abs(value) < 0.005 ? 0 : value) : 0;
+  return safe.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+/** Data local no fuso de São Paulo no formato YYYY-MM-DD (evita virada antecipada em UTC). */
+export function localDateKey(date: Date = new Date(), timeZone = 'America/Sao_Paulo'): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value ?? String(date.getFullYear());
+  const month = parts.find((p) => p.type === 'month')?.value ?? String(date.getMonth() + 1).padStart(2, '0');
+  const day = parts.find((p) => p.type === 'day')?.value ?? String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** Primeiro dia do mês atual no fuso de São Paulo (YYYY-MM-01). */
+export function currentMonthKey(date: Date = new Date(), timeZone = 'America/Sao_Paulo'): string {
+  return `${localDateKey(date, timeZone).slice(0, 7)}-01`;
 }
 
 /** Converte "10,50" ou "10.50" em número. */
@@ -76,18 +96,33 @@ export function isStoreOpenNow(store: {
   }
 
   const now = new Date();
-  const today = store.opening_hours[DAY_KEYS[now.getDay()]];
+  const dayIdx = now.getDay();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const toMinutes = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+  };
+
+  // Verifica primeiro se o expediente de ontem atravessou a meia-noite e ainda está aberto agora
+  const yesterday = store.opening_hours[DAY_KEYS[(dayIdx + 6) % 7]];
+  if (yesterday && !yesterday.closed) {
+    const yOpen = toMinutes(yesterday.open);
+    const yClose = toMinutes(yesterday.close);
+    if (yClose <= yOpen && nowMinutes < yClose) {
+      return true;
+    }
+  }
+
+  const today = store.opening_hours[DAY_KEYS[dayIdx]];
   if (!today || today.closed) return false;
 
-  const [openH, openM] = today.open.split(':').map(Number);
-  const [closeH, closeM] = today.close.split(':').map(Number);
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const openMinutes = openH * 60 + openM;
-  const closeMinutes = closeH * 60 + closeM;
+  const openMinutes = toMinutes(today.open);
+  const closeMinutes = toMinutes(today.close);
 
   if (closeMinutes <= openMinutes) {
     // horário atravessa a meia-noite (ex: 18:00–02:00)
-    return nowMinutes >= openMinutes || nowMinutes < closeMinutes;
+    return nowMinutes >= openMinutes;
   }
   return nowMinutes >= openMinutes && nowMinutes < closeMinutes;
 }

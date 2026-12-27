@@ -200,6 +200,11 @@ export function SupplierQuoteSheet({ storeId, operatorId, suppliers: initialSupp
       if (!(total > 0)) return setFormError('Digite o total da nota. Exemplo: 128,00');
       if (quantity === null) return setFormError(`Digite quanto veio, para calcular o preço por ${unitShort(formUnit)}.`);
       price = Math.round((total / quantity) * 100) / 100;
+      if (!(price > 0)) {
+        return setFormError(
+          `O preço calculado por ${unitShort(formUnit)} ficou abaixo de R$ 0,01. Confira a unidade ou a quantidade.`
+        );
+      }
     } else {
       price = parseMoney(form.price);
       if (!(price > 0)) return setFormError('Digite o preço. Exemplo: 6,90');
@@ -335,7 +340,7 @@ export function SupplierQuoteSheet({ storeId, operatorId, suppliers: initialSupp
             <p className="font-serif text-lg font-bold text-ink">Nenhum preço anotado ainda</p>
             <p className="mt-2 text-sm text-neutral-400">
               Toque em <strong className="text-ink">Anotar preço</strong> e escreva o produto, o fornecedor e quanto
-              custa. Quando tiver o preço de mais de um fornecedor, o mais barato aparece em verde.
+              custa. Quando tiver o preço de mais de um fornecedor, o mais barato aparece em destaque.
             </p>
             <Button variant="primary" size="lg" onClick={() => openForm()} className="mt-5 normal-case">
               <Plus size={16} />
@@ -423,17 +428,38 @@ export function SupplierQuoteSheet({ storeId, operatorId, suppliers: initialSupp
                 )}
 
                 {entries.length === 1 && (
-                  <p className={cn('px-4 pb-3 text-xs', daysAgo(best.quotedAt) > STALE_DAYS ? 'text-amber-400' : 'text-neutral-500')}>
+                  <button
+                    type="button"
+                    onClick={() => openForm({ item, supplier: best.supplier })}
+                    title="Atualizar este preço"
+                    className={cn(
+                      'w-full px-4 pb-3 text-left text-xs transition-colors hover:text-neutral-300',
+                      daysAgo(best.quotedAt) > STALE_DAYS ? 'text-amber-400' : 'text-neutral-500'
+                    )}
+                  >
                     Anotado {formatWhen(best.quotedAt)}
                     {daysAgo(best.quotedAt) > STALE_DAYS && ' · confirmar preço'}
                     {best.quantity !== null && ` · comprou ${formatQuantity(best.quantity, item.unit)}`}
-                  </p>
+                    {best.previous !== null && best.previous !== best.price && (
+                      <span className={best.price > best.previous ? 'text-red-400' : 'text-brand-300'}>
+                        {' · '}
+                        {best.price > best.previous ? 'subiu' : 'baixou'} {formatCurrency(Math.abs(best.price - best.previous))}
+                      </span>
+                    )}
+                  </button>
                 )}
 
                 <div className="mt-auto border-t border-border p-3">
-                  <Button variant="outline" size="md" fullWidth onClick={() => openForm({ item })} className="normal-case">
-                    <Plus size={16} />
-                    Anotar preço de {item.name}
+                  <Button
+                    variant="outline"
+                    size="md"
+                    fullWidth
+                    onClick={() => openForm({ item })}
+                    className="h-auto min-h-10 py-2 normal-case"
+                    title={`Anotar preço de ${item.name}`}
+                  >
+                    <Plus size={16} className="shrink-0" />
+                    <span className="truncate">Anotar preço de {item.name}</span>
                   </Button>
                 </div>
               </Panel>
@@ -451,7 +477,13 @@ export function SupplierQuoteSheet({ storeId, operatorId, suppliers: initialSupp
           size="md"
           footer={
             <ModalFooter>
-              <Button variant="secondary" size="md" onClick={() => void save(true)} disabled={saving} className="normal-case">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => void save(true)}
+                disabled={saving}
+                className="h-auto min-h-10 py-2 normal-case"
+              >
                 Salvar e anotar outro
               </Button>
               <Button type="submit" form="price-form" variant="primary" size="md" disabled={saving} className="normal-case">
