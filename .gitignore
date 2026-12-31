@@ -33,8 +33,10 @@ pnpm-debug.log*
 Thumbs.db
 desktop.ini
 
-# --- Editores (opcional) ---
+# --- Editores e ferramentas locais ---
 .idea/
+.vscode/
+.claude/
 *.swp
 *.swo
 
